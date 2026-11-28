@@ -51,6 +51,7 @@ mod todo;
 mod translate;
 mod warmth;
 mod weather_location;
+mod window_apps;
 
 #[derive(Clone, Serialize, Deserialize)]
 struct Task {
@@ -1371,7 +1372,7 @@ fn initialize_panel(
     sequence: State<'_, Mutex<WindowSequence>>,
     store: State<'_, Mutex<Store>>,
     session: Uuid,
-) -> Result<(), String> {
+) -> Result<u16, String> {
     if window.label() != "main" {
         return Err("Only the notch can initialize the panel".into());
     }
@@ -1391,7 +1392,7 @@ fn initialize_panel(
     apply_panel_preferences(&window, &mut state, &preferences)?;
     state.session = Some(session);
     state.last = 0;
-    Ok(())
+    Ok(state.presentation.effective_gap())
 }
 
 #[tauri::command]
@@ -1638,6 +1639,7 @@ fn main() {
             settings::get_poni_settings,
             settings::claim_poni_greeting,
             panel::panel_displays,
+            window_apps::panel_open_apps,
             move_panel,
             shelf::shelf_items,
             shelf::shelf_add,

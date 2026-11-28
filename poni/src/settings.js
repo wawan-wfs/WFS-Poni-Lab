@@ -110,12 +110,14 @@
     ['general', 'Lock position', 'stop notch drag kunci posisi', 'notch-lock-position'],
     ['general', 'Hide when an app is fullscreen', 'games video presentation layar penuh', 'notch-fullscreen'],
     ['general', 'Auto-hide', 'top edge mouse hidden sembunyi otomatis', 'notch-auto-hide'],
+    ['general', 'Auto-hide while these apps are in front', 'active foreground executable sembunyi saat aplikasi aktif', 'auto-hide-apps'],
     ['general', 'Come down when you’re idle', 'auto hide standby inactive diam', 'notch-standby'],
     ['general', 'Idle for', 'standby delay inactive seconds detik', 'notch-standby-secs'],
     ['general', 'Hide button', 'manual hide eye handle sembunyikan', 'notch-hide-button'],
     ['general', 'Step aside for the mouse', 'notch moves up click behind pointer minggir tetikus', 'notch-step-aside'],
     ['general', 'Position along the top', 'notch position left centre right posisi', 'notch-position'],
     ['general', 'Gap from the top edge', 'notch position floating distance jarak atas', 'notch-top-gap'],
+    ['general', 'Different gap for these apps', 'active foreground executable jarak untuk aplikasi', 'gap-apps'],
     ['general', 'Show Poni in screenshots & recordings', 'share capture protection privacy rekaman', 'show-in-screenshots'],
     ['general', 'Width', 'closed notch width lebar tertutup', 'notch-width'],
     ['general', 'Height', 'closed notch height tinggi tertutup', 'notch-height'],
@@ -201,6 +203,7 @@
   let launchAtLogin = null;
   let daySchedule = null;
   let displays = [];
+  let openApps = [];
   let weatherLocation = null;
   let locatingWeather = false;
   let active = 'general';
@@ -449,6 +452,67 @@
     }
   }
 
+  function fillAppPicker(picker) {
+    const key = picker.dataset.appRules;
+    const saved = settings.panel[key] || [];
+    const used = new Set(key === 'gap_apps' ? saved.map(rule => rule.exe) : saved);
+    const choices = openApps.filter(exe => !used.has(exe));
+    picker.replaceChildren(option(choices.length ? 'Add…' : 'No other apps open', ''),
+      ...choices.map(exe => option(exe, exe)));
+    picker.disabled = !choices.length || used.size >= 50;
+  }
+
+  async function listOpenApps() {
+    try {
+      const apps = await window.__TAURI__.core.invoke('panel_open_apps');
+      return Array.isArray(apps) ? apps : [];
+    } catch (_) { return []; }
+  }
+
+  function appRules(container, id, title, description, key) {
+    const gaps = key === 'gap_apps';
+    const saved = settings.panel[key] || [];
+    const picker = create('select', 'settings-select');
+    picker.id = 'settings-' + id;
+    picker.dataset.appRules = key;
+    fillAppPicker(picker);
+    picker.addEventListener('change', () => {
+      if (!picker.value) return;
+      const rule = gaps ? { exe: picker.value, gap: settings.panel.top_gap ? 0 : 12 } : picker.value;
+      void change({[key]: [...saved, rule]}, id, 'panel');
+    });
+    row(container, title, description, picker);
+    if (!saved.length) return;
+    const list = create('div', gaps ? 'settings-app-gaps' : 'settings-app-chips');
+    for (const [index, rule] of saved.entries()) {
+      const exe = gaps ? rule.exe : rule;
+      const item = create('div', gaps ? 'settings-app-gap' : 'settings-app-chip');
+      const caption = create(gaps ? 'label' : 'span', null, exe);
+      const remove = button('×', () => void change({[key]: saved.filter((_, i) => index !== i)}, id, 'panel'));
+      remove.setAttribute('aria-label', 'Remove ' + exe);
+      item.append(caption);
+      if (gaps) {
+        const slider = create('input');
+        const value = create('span', 'settings-range-value');
+        const sliderId = 'gap-app-' + index;
+        Object.assign(slider, {id:'settings-' + sliderId, type:'range', min:0, max:120, step:2, value:rule.gap});
+        caption.htmlFor = slider.id;
+        const show = () => {
+          value.textContent = `${slider.value} px`;
+          slider.setAttribute('aria-valuetext', `${slider.value} pixels`);
+        };
+        show();
+        slider.addEventListener('input', show);
+        slider.addEventListener('change', () => void change({[key]: saved.map((app, i) =>
+          i === index ? {...app, gap:Number(slider.value)} : app)}, sliderId, 'panel'));
+        item.append(slider, value);
+      }
+      item.append(remove);
+      list.append(item);
+    }
+    container.append(list);
+  }
+
   function general(content) {
     const display = group(content, 'Display');
     const name = create('input', 'settings-text');
@@ -493,8 +557,9 @@
       'Use the open shortcut or Open Poni in the tray to bring it back for a moment.', 'hide_in_fullscreen', 'panel');
     toggle(display, 'notch-auto-hide', 'Auto-hide',
       'Move the mouse to the top edge to show Poni. Reminders still come down.', 'auto_hide', 'panel');
+    const canAutoHide = settings.panel.auto_hide || !!settings.panel.auto_hide_apps?.length;
     toggle(display, 'notch-standby', 'Come down when you’re idle',
-      'Show the closed notch after a period without mouse or keyboard input.', 'standby_show', 'panel', !settings.panel.auto_hide);
+      'Show the closed notch after a period without mouse or keyboard input.', 'standby_show', 'panel', !canAutoHide);
     const standby = create('input', 'settings-text');
     standby.id = 'settings-notch-standby-secs';
     standby.type = 'number';
@@ -502,7 +567,7 @@
     standby.max = 3600;
     standby.required = true;
     standby.value = settings.panel.standby_secs ?? 12;
-    standby.disabled = !settings.panel.auto_hide || !settings.panel.standby_show;
+    standby.disabled = !canAutoHide || !settings.panel.standby_show;
     standby.addEventListener('change', () => {
       if (standby.validity.valid) void change({standby_secs: standby.valueAsNumber}, 'notch-standby-secs', 'panel');
       else standby.value = settings.panel.standby_secs ?? 12;
@@ -510,12 +575,16 @@
     row(display, 'Idle for', 'Seconds without mouse or keyboard input.', standby);
     toggle(display, 'notch-hide-button', 'Hide button',
       'Show a button in Poni that tucks it into a handle at the top edge.', 'hide_button', 'panel');
+    appRules(display, 'auto-hide-apps', 'Auto-hide while these apps are in front',
+      'Keep tabs and title bars clear when a listed app is in front on Poni’s display.', 'auto_hide_apps');
     toggle(display, 'notch-step-aside', 'Step aside for the mouse',
       'Move the closed notch out of the way when the pointer approaches from below. Reach the top edge to use Poni.',
       'step_aside', 'panel', settings.panel.auto_hide);
     const pixels = { unit: 'px', spokenUnit: 'pixels', source: 'panel' };
     range(display, 'notch-top-gap', 'Gap from the top edge', 'top_gap',
       { ...pixels, max: 120, step: 2, description: 'At 0, Poni stays attached to the top edge.' });
+    appRules(display, 'gap-apps', 'Different gap for these apps',
+      'Use an app’s own gap while its window is in front on Poni’s display.', 'gap_apps');
     toggle(display, 'show-in-screenshots', 'Show Poni in screenshots & recordings',
       'Turn off to hide the notch from Windows screen capture.', 'show_in_screenshots', 'panel');
     toggle(display, 'notch-bounce', 'Bounce on events', 'A small spring animation for new activity.', 'haptics');
@@ -1203,13 +1272,14 @@
     updateBusy();
     try {
       const invoke = window.__TAURI__.core.invoke;
-      [settings, screenTime, pomo, launchAtLogin, daySchedule, batteryStatus, displays, weatherLocation] = await Promise.all([
+      [settings, screenTime, pomo, launchAtLogin, daySchedule, batteryStatus, displays, weatherLocation, openApps] = await Promise.all([
         invoke('get_poni_settings'), invoke('get_screentime_preferences'), invoke('get_pomodoro_settings'),
         invoke('get_poni_startup').catch(() => null),
         invoke('get_day_schedule').catch(() => null),
         invoke('get_battery').catch(() => null),
         invoke('panel_displays').then(value => Array.isArray(value) ? value : []).catch(() => []),
         invoke('get_weather_location').catch(() => null),
+        listOpenApps(),
       ]);
       settings.panel.display ||= 'primary';
       settings.hourly ||= {mode:'off', half:false, quiet:true, from:1320, to:360};
@@ -1225,6 +1295,11 @@
   function mount(page) {
     root = page;
     root.classList.add('settings-page');
+    window.addEventListener('focus', async () => {
+      if (!settings || loading || active !== 'general') return;
+      openApps = await listOpenApps();
+      if (active === 'general') panel.querySelectorAll('[data-app-rules]').forEach(fillAppPicker);
+    });
     const sidebar = create('aside', 'settings-sidebar');
     const brand = create('div', 'settings-brand');
     brand.append(create('span', 'settings-mark', '⌒'), create('strong', null, 'Poni Settings'));

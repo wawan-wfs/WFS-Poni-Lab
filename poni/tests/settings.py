@@ -208,6 +208,7 @@ FIXTURE = """
         };
       }
       if (command === 'panel_displays') return [{id:'monitor:fixture', label:'Display 1 · 1024 × 768'}];
+      if (command === 'panel_open_apps') return ['notepad.exe', 'paint.exe'];
       if (command === 'set_panel_open') { sessionStorage.setItem('test-panel-state', JSON.stringify(args)); return; }
       if (command === 'move_panel') { sessionStorage.setItem('test-panel-move', JSON.stringify(args)); return; }
       if (command === 'health_state') return {today:{water:2, breaks:1, mindful:1}, last_break_ms:null, streak:1};
@@ -663,6 +664,25 @@ def test_closed_poni(page):
     search.fill('show poni the notch')
     search.press('Enter')
     expect(settings.locator('#settings-notch-enabled')).to_be_focused()
+    search.fill('different gap for these apps')
+    search.press('Enter')
+    picker = settings.locator('#settings-gap-apps')
+    expect(picker).to_be_focused()
+    picker.select_option('notepad.exe')
+    slider = settings.get_by_role('slider', name='notepad.exe')
+    expect(slider).to_have_value('12')
+    slider.press('End')
+    expect(slider).to_have_attribute('aria-valuetext', '120 pixels')
+    assert page.evaluate("JSON.parse(localStorage.getItem('test-settings')).panel.gap_apps") == [
+        {'exe': 'notepad.exe', 'gap': 120}]
+    settings.locator('.settings-app-gaps').get_by_role('button', name='Remove notepad.exe').click()
+    expect(slider).to_have_count(0)
+    search.fill('auto-hide while these apps are in front')
+    search.press('Enter')
+    settings.locator('#settings-auto-hide-apps').select_option('paint.exe')
+    expect(settings.locator('#settings-notch-standby')).to_be_enabled()
+    settings.locator('.settings-app-chips').get_by_role('button', name='Remove paint.exe').click()
+    expect(settings.locator('#settings-notch-standby')).to_be_disabled()
     search.fill('clock size')
     search.press('Enter')
     expect(settings.locator('#settings-closed-middle')).to_be_focused()

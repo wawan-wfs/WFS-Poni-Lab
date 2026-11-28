@@ -153,6 +153,12 @@
 .settings-weather-search input { min-width: 0; }
 .settings-weather-results { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 8px; }
 .settings-weather-results p { margin: 0; color: var(--settings-dim); }
+.settings-app-chips { display: flex; flex-wrap: wrap; gap: 5px; padding: 5px 10px 9px; }
+.settings-app-chip { display: flex; align-items: center; gap: 5px; padding-inline-start: 7px; border-radius: 8px; background: #292930; }
+.settings-app-gaps { padding-inline: 10px; }
+.settings-app-gap { display: flex; align-items: center; gap: 8px; padding: 5px 0 7px; border-bottom: 1px solid var(--settings-line); }
+.settings-app-gap label { margin-inline-end: auto; overflow-wrap: anywhere; }
+.settings-app-gap input { max-width: 30%; }
 
 .settings-group {
   background: var(--settings-panel);

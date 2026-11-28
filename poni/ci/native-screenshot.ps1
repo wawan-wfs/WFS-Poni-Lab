@@ -10,6 +10,7 @@ public static class CursorPosition {
     [DllImport("user32.dll")] public static extern void mouse_event(uint flags, uint dx, uint dy, uint data, UIntPtr extra);
     [DllImport("user32.dll")] public static extern bool GetWindowRect(System.IntPtr window, out Rect rect);
     [DllImport("user32.dll")] public static extern bool IsWindowVisible(System.IntPtr window);
+    [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] public static extern bool GetClientRect(System.IntPtr window, out Rect rect);
     [DllImport("user32.dll")] public static extern bool ClientToScreen(System.IntPtr window, ref Point point);
     [DllImport("user32.dll")] public static extern bool GetWindowDisplayAffinity(System.IntPtr window, out uint affinity);
@@ -363,6 +364,81 @@ try {
         }
         @{ bound_from_settings = $true; snoozed = $true; restored = $true } |
             ConvertTo-Json | Set-Content -LiteralPath (Join-Path $outputDir 'snooze-shortcut.json') -Encoding UTF8
+
+        $notepad = Start-Process notepad.exe -PassThru
+        try {
+            $ruleShell = New-Object -ComObject WScript.Shell
+            if (!(Wait-PoniState { $notepad.Refresh(); $notepad.MainWindowHandle -ne [IntPtr]::Zero })) {
+                throw 'A Notepad window did not open for the application-rule test.'
+            }
+            $notepadRect = [CursorPosition+Rect]::new()
+            if (![CursorPosition]::GetWindowRect($notepad.MainWindowHandle, [ref]$notepadRect)) {
+                throw 'Could not get the Notepad test window rectangle.'
+            }
+            function Focus-RuleApp {
+                $null = $ruleShell.AppActivate($notepad.Id)
+                if (!(Wait-PoniState { [CursorPosition]::GetForegroundWindow() -eq $notepad.MainWindowHandle })) {
+                    throw 'Could not bring the Notepad test window to the foreground.'
+                }
+                [CursorPosition]::SetCursorPos(([int](($notepadRect.Left + $notepadRect.Right) / 2)), ($notepadRect.Top + 70)) | Out-Null
+            }
+            function Focus-RuleSettings {
+                $null = $ruleShell.AppActivate('Poni Settings')
+                if (!(Wait-PoniState { [CursorPosition]::GetForegroundWindow() -eq $settingsHandle })) {
+                    throw 'Could not return to Poni Settings after checking Notepad.'
+                }
+            }
+            function Read-NotchRuleGeometry {
+                $size = [CursorPosition+Rect]::new()
+                $origin = [CursorPosition+Point]::new()
+                if ([CursorPosition]::GetClientRect($mainHandle, [ref]$size) -and
+                    [CursorPosition]::ClientToScreen($mainHandle, [ref]$origin)) {
+                    @{ top = $origin.Y - $bounds.Top; height = $size.Bottom }
+                }
+            }
+            Focus-RuleApp
+            Focus-RuleSettings
+            Find-Setting 'different gap for these apps'
+            [System.Windows.Forms.SendKeys]::SendWait('%{DOWN}')
+            Start-Sleep -Milliseconds 500
+            [System.Windows.Forms.SendKeys]::SendWait('n{ENTER}')
+            if (!(Wait-PoniState { @((Read-PoniProfile).settings.panel.gap_apps).exe -contains 'notepad.exe' })) {
+                Save-Screen 'settings-app-gap-failure.png'
+                throw 'Could not add Notepad from the open-app list in Settings.'
+            }
+            Focus-RuleApp
+            if (!(Wait-PoniState { (Read-NotchRuleGeometry).top -eq 0 })) {
+                throw 'The application gap did not move the notch to the top edge for Notepad.'
+            }
+            $appGap = Read-NotchRuleGeometry
+            Focus-RuleSettings
+            Find-Setting 'auto-hide while these apps are in front'
+            if (!(Wait-PoniState { (Read-NotchRuleGeometry).top -eq 120 })) {
+                throw 'The global gap was not restored after leaving Notepad.'
+            }
+            [System.Windows.Forms.SendKeys]::SendWait('%{DOWN}')
+            Start-Sleep -Milliseconds 500
+            [System.Windows.Forms.SendKeys]::SendWait('n{ENTER}')
+            if (!(Wait-PoniState { @((Read-PoniProfile).settings.panel.auto_hide_apps) -contains 'notepad.exe' })) {
+                Save-Screen 'settings-app-hide-failure.png'
+                throw 'Could not add Notepad to the Auto-hide app list.'
+            }
+            Focus-RuleApp
+            if (!(Wait-PoniState { (Read-NotchRuleGeometry).height -eq 4 })) {
+                throw 'The notch did not auto-hide for Notepad.'
+            }
+            $appHide = Read-NotchRuleGeometry
+            Focus-RuleSettings
+            Find-Setting 'different gap for these apps'
+            if (!(Wait-PoniState { (Read-NotchRuleGeometry).height -eq 32 })) {
+                throw 'The notch did not restore its closed height after leaving Notepad.'
+            }
+            @{ gap_in_notepad = $appGap.top; auto_hide_height_in_notepad = $appHide.height
+                restored = $true; saved_from_settings = $true } |
+                ConvertTo-Json | Set-Content -LiteralPath (Join-Path $outputDir 'notch-app-rules.json') -Encoding UTF8
+        } finally {
+            if (!$notepad.HasExited) { Stop-Process -Id $notepad.Id -Force -ErrorAction SilentlyContinue }
+        }
 
         Find-Setting 'gap from the top edge'
         [System.Windows.Forms.SendKeys]::SendWait('{HOME}')

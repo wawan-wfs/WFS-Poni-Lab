@@ -301,55 +301,29 @@ pub(super) fn sample(app: &AppHandle) {
 
 #[cfg(windows)]
 fn active_application(idle_seconds: u32) -> Option<String> {
-    use windows_sys::Win32::{
-        Foundation::CloseHandle,
-        System::{
-            SystemInformation::GetTickCount,
-            Threading::{
-                OpenProcess, QueryFullProcessImageNameW, PROCESS_QUERY_LIMITED_INFORMATION,
-            },
-        },
-        UI::{
-            Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPUTINFO},
-            WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId},
-        },
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        GetForegroundWindow, GetWindowThreadProcessId,
     };
 
     // Use only the process's executable name and skip locked or idle sessions.
-    unsafe {
-        let mut input = LASTINPUTINFO {
-            cbSize: std::mem::size_of::<LASTINPUTINFO>() as u32,
-            dwTime: 0,
-        };
-        if GetLastInputInfo(&mut input) == 0
-            || GetTickCount().wrapping_sub(input.dwTime) > idle_seconds.saturating_mul(1000)
-        {
-            return None;
-        }
+    if crate::activity::idle_millis()? > idle_seconds.saturating_mul(1000) {
+        return None;
+    }
+    let pid = unsafe {
         let window = GetForegroundWindow();
         if window.is_null() {
             return None;
         }
         let mut pid = 0;
         GetWindowThreadProcessId(window, &mut pid);
-        let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
-        if process.is_null() {
-            return None;
-        }
-        let mut name = [0_u16; 1024];
-        let mut size = name.len() as u32;
-        let ok = QueryFullProcessImageNameW(process, 0, name.as_mut_ptr(), &mut size);
-        CloseHandle(process);
-        if ok == 0 {
-            return None;
-        }
-        let path = String::from_utf16_lossy(&name[..size as usize]);
-        let name = std::path::Path::new(&path)
-            .file_name()?
-            .to_str()?
-            .to_lowercase();
-        Some(name.chars().take(100).collect())
-    }
+        pid
+    };
+    Some(
+        crate::activity::executable_name(pid)?
+            .chars()
+            .take(100)
+            .collect(),
+    )
 }
 
 #[cfg(not(windows))]

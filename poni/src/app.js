@@ -118,7 +118,10 @@ const mountedModules = new Set();
 let activePage = 'home';
 const panelSession = crypto.randomUUID();
 const panelReady = invoke('initialize_panel', { session: panelSession });
-panelReady.catch(error => { status.textContent = String(error); });
+let gapEventReceived = false;
+panelReady.then(gap => {
+  if (!gapEventReceived && Number.isInteger(gap)) surface.classList.toggle('floating', gap > 0);
+}).catch(error => { status.textContent = String(error); });
 
 function setOpen(value) {
   if (value && !preferences.panel.enabled) return;
@@ -187,7 +190,7 @@ function applyPreferences(value) {
   window.poniBluetoothAlerts.configure({enabled: !!bluetoothEnabled, threshold: preferences.bluetooth?.low_threshold ?? 20}, showBluetoothNotice);
   if (!bluetoothEnabled) bluetoothPeek = null;
   document.documentElement.dir = panel.direction === 'rtl' ? 'rtl' : 'ltr';
-  surface.classList.toggle('floating', panel.top_gap > 0);
+  if (!panel.gap_apps?.length) surface.classList.toggle('floating', panel.top_gap > 0);
   surface.style.setProperty('--notch-height', panel.height + 'px');
   surface.style.setProperty('--notch-opacity', String(panel.opacity / 100));
   hideNotch.hidden = !panel.hide_button;
@@ -367,6 +370,10 @@ window.__TAURI__.event.listen('poni-step-aside-edge', ({payload}) => {
   if (!open.hidden || !preferences.panel.step_aside) return;
   if (payload) openFromHover();
   else clearTimeout(hoverTimer);
+}).catch(error => { status.textContent = String(error); });
+window.__TAURI__.event.listen('poni-panel-gap', ({payload}) => {
+  gapEventReceived = true;
+  surface.classList.toggle('floating', payload > 0);
 }).catch(error => { status.textContent = String(error); });
 closed.addEventListener('pointerleave', () => clearTimeout(hoverTimer));
 document.querySelector('#close').addEventListener('click', () => setOpen(false));

@@ -1,4 +1,5 @@
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeSet;
 use std::time::{Duration, Instant, SystemTime};
 use tauri::{Emitter, Monitor, PhysicalPosition, PhysicalSize, WebviewWindow};
 
@@ -35,6 +36,8 @@ pub(super) struct Preferences {
     standby_secs: u16,
     hide_button: bool,
     step_aside: bool,
+    auto_hide_apps: Vec<String>,
+    gap_apps: Vec<AppGap>,
 }
 
 impl Default for Preferences {
@@ -61,6 +64,8 @@ impl Default for Preferences {
             standby_secs: 12,
             hide_button: false,
             step_aside: false,
+            auto_hide_apps: Vec::new(),
+            gap_apps: Vec::new(),
         }
     }
 }
@@ -89,6 +94,37 @@ pub(super) struct Patch {
     standby_secs: Option<u16>,
     hide_button: Option<bool>,
     step_aside: Option<bool>,
+    auto_hide_apps: Option<Vec<String>>,
+    gap_apps: Option<Vec<AppGap>>,
+}
+
+#[derive(Clone, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct AppGap {
+    exe: String,
+    gap: u16,
+}
+
+fn validated_apps(names: impl ExactSizeIterator<Item = String>) -> Result<Vec<String>, String> {
+    if names.len() > 50 {
+        return Err("Choose at most 50 apps".into());
+    }
+    let mut seen = BTreeSet::new();
+    names
+        .map(|name| {
+            let name = name.trim().to_lowercase();
+            if name.len() > 200
+                || name.len() <= 4
+                || !name.ends_with(".exe")
+                || name.contains(['/', '\\', ':'])
+                || name.chars().any(char::is_control)
+                || !seen.insert(name.clone())
+            {
+                return Err("Choose distinct executable names from the list of open apps".into());
+            }
+            Ok(name)
+        })
+        .collect()
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -149,10 +185,14 @@ pub(super) struct Presentation {
     edge_revealed: bool,
     layer: Option<Layer>,
     step_aside: StepAside,
+    effective_gap: Option<u16>,
     pub(super) cursor_passthrough: bool,
 }
 
 impl Presentation {
+    pub(super) fn effective_gap(&self) -> u16 {
+        self.effective_gap.unwrap_or_default()
+    }
     pub(super) fn can_show_greeting(&self) -> bool {
         !self.open && !self.alert && !self.tucked && self.layer == Some(Layer::Normal)
     }
@@ -229,6 +269,24 @@ impl Preferences {
         }) {
             return Err("Choose a valid display".into());
         }
+        let hide_apps = patch
+            .auto_hide_apps
+            .map(|names| validated_apps(names.into_iter()))
+            .transpose()?;
+        let gap_apps = if let Some(apps) = patch.gap_apps {
+            if apps.iter().any(|app| app.gap > 120 || app.gap % 2 != 0) {
+                return Err("Choose a gap between 0 and 120 pixels in steps of 2".into());
+            }
+            let names = validated_apps(apps.iter().map(|app| app.exe.clone()))?;
+            Some(
+                apps.into_iter()
+                    .zip(names)
+                    .map(|(app, exe)| AppGap { exe, gap: app.gap })
+                    .collect(),
+            )
+        } else {
+            None
+        };
         self.direction = patch.direction.unwrap_or(self.direction);
         self.top_gap = patch.top_gap.unwrap_or(self.top_gap);
         self.position = patch.position.unwrap_or(self.position);
@@ -254,7 +312,24 @@ impl Preferences {
         self.standby_secs = patch.standby_secs.unwrap_or(self.standby_secs);
         self.hide_button = patch.hide_button.unwrap_or(self.hide_button);
         self.step_aside = patch.step_aside.unwrap_or(self.step_aside);
+        if let Some(names) = hide_apps {
+            self.auto_hide_apps = names;
+        }
+        if let Some(apps) = gap_apps {
+            self.gap_apps = apps;
+        }
         Ok(())
+    }
+
+    fn application_layout(&self, executable: Option<&str>) -> (bool, u16) {
+        let auto_hide = self.auto_hide
+            || executable.is_some_and(|exe| self.auto_hide_apps.iter().any(|app| app == exe));
+        let gap = self
+            .gap_apps
+            .iter()
+            .find(|app| Some(app.exe.as_str()) == executable)
+            .map_or(self.top_gap, |app| app.gap);
+        (auto_hide, gap)
     }
 
     fn dimensions(&self, open: bool, tall: bool) -> (u16, u16) {
@@ -270,9 +345,10 @@ impl Preferences {
         dimensions: (u16, u16),
         work_size: PhysicalSize<u32>,
         scale: f64,
+        logical_gap: u16,
     ) -> (PhysicalSize<u32>, u32) {
         let pixels = |logical: u16| (f64::from(logical) * scale).round() as u32;
-        let gap = pixels(self.top_gap).min(work_size.height.saturating_sub(1));
+        let gap = pixels(logical_gap).min(work_size.height.saturating_sub(1));
         let width = pixels(dimensions.0).min(work_size.width).max(1);
         let height = pixels(dimensions.1)
             .min(work_size.height.saturating_sub(gap))
@@ -354,6 +430,7 @@ impl Preferences {
         &self,
         state: &Presentation,
         fullscreen: bool,
+        auto_hide: bool,
         idle_ms: Option<u32>,
         now: Instant,
     ) -> Layer {
@@ -371,18 +448,18 @@ impl Preferences {
         }
         let standby = self.standby_show
             && idle_ms.is_some_and(|ms| ms >= u32::from(self.standby_secs) * 1000);
-        if self.auto_hide && !state.edge_revealed && !standby {
+        if auto_hide && !state.edge_revealed && !standby {
             return Layer::Handle(4);
         }
-        if self.step_aside_active(state) && state.step_aside.tucked(now) {
+        if self.step_aside_active(state, auto_hide) && state.step_aside.tucked(now) {
             return Layer::Handle(4);
         }
         Layer::Normal
     }
 
-    fn step_aside_active(&self, state: &Presentation) -> bool {
+    fn step_aside_active(&self, state: &Presentation, auto_hide: bool) -> bool {
         self.step_aside
-            && !self.auto_hide
+            && !auto_hide
             && !state.open
             && !state.alert
             && !state.tucked
@@ -404,20 +481,32 @@ impl Preferences {
         }
         let cursor = window.cursor_position().ok();
         let monitor = self.monitor(window, state.open || state.move_preview.is_some(), cursor);
+        let front = if self.auto_hide_apps.is_empty() && self.gap_apps.is_empty() {
+            None
+        } else {
+            monitor
+                .as_ref()
+                .and_then(crate::window_apps::foreground_executable)
+        };
+        let (auto_hide, logical_gap) = self.application_layout(front.as_deref());
         let fullscreen =
             self.hide_in_fullscreen && monitor.as_ref().is_some_and(foreground_fullscreen);
-        let idle_ms = (self.auto_hide && self.standby_show)
+        let idle_ms = (auto_hide && self.standby_show)
             .then(crate::activity::idle_millis)
             .flatten();
         let now = Instant::now();
-        let step_aside = self.step_aside_active(state);
+        let step_aside = self.step_aside_active(state, auto_hide);
         let previously_at_edge = state.step_aside.edge_reached;
         if !step_aside || monitor.is_none() || (self.hide_in_fullscreen && fullscreen) {
             state.step_aside = StepAside::default();
         }
         let mut geometry = if let Some(monitor) = monitor {
-            let (size, gap) =
-                self.fit(dimensions, monitor.work_area().size, monitor.scale_factor());
+            let (size, gap) = self.fit(
+                dimensions,
+                monitor.work_area().size,
+                monitor.scale_factor(),
+                logical_gap,
+            );
             let offset = match state.move_preview {
                 Some(position) if !self.lock_position => {
                     Self::offset_for(position, monitor.size().width, size.width)
@@ -431,7 +520,7 @@ impl Preferences {
             } else {
                 (6.0 * monitor.scale_factor()).ceil() as u32
             };
-            state.edge_revealed = self.auto_hide
+            state.edge_revealed = auto_hide
                 && cursor.is_some_and(|cursor| {
                     cursor.x >= f64::from(x)
                         && cursor.x < f64::from(x) + f64::from(size.width)
@@ -456,7 +545,7 @@ impl Preferences {
                 size,
                 position: PhysicalPosition::new(x, top.saturating_add(gap as i32)),
             };
-            if let Layer::Handle(height) = self.layer(state, fullscreen, idle_ms, now) {
+            if let Layer::Handle(height) = self.layer(state, fullscreen, auto_hide, idle_ms, now) {
                 geometry.size.height = (f64::from(height) * monitor.scale_factor())
                     .round()
                     .max(1.0) as u32;
@@ -466,7 +555,7 @@ impl Preferences {
         } else {
             None
         };
-        let layer = self.layer(state, fullscreen, idle_ms, now);
+        let layer = self.layer(state, fullscreen, auto_hide, idle_ms, now);
         let visible = layer != Layer::Hidden;
         if !visible {
             geometry = None;
@@ -495,10 +584,14 @@ impl Preferences {
             state.visible = Some(visible);
         }
         state.layer = Some(layer);
+        if state.effective_gap != Some(logical_gap) {
+            state.effective_gap = Some(logical_gap);
+            let _ = window.emit("poni-panel-gap", logical_gap);
+        }
         if visible
             && step_aside
             && previously_at_edge != state.step_aside.edge_reached
-            && self.top_gap > 0
+            && logical_gap > 0
         {
             let _ = window.emit("poni-step-aside-edge", state.step_aside.edge_reached);
         }
@@ -601,7 +694,12 @@ mod tests {
         assert_eq!(preferences.dimensions(false, false), (250, 40));
         assert_eq!(preferences.dimensions(true, false).1, 230);
         assert_eq!(preferences.dimensions(true, true).1, 330);
-        let (size, gap) = preferences.fit((250, 40), PhysicalSize::new(800, 82), 1.5);
+        let (size, gap) = preferences.fit(
+            (250, 40),
+            PhysicalSize::new(800, 82),
+            1.5,
+            preferences.top_gap,
+        );
         assert_eq!(size, PhysicalSize::new(375, 46));
         assert_eq!(gap, 36);
         assert_eq!(preferences.horizontal_offset(800, 375), 400);
@@ -618,6 +716,45 @@ mod tests {
     }
 
     #[test]
+    fn application_rules_validate_and_apply_only_for_the_foreground_executor() {
+        let mut preferences = Preferences::default();
+        preferences
+            .apply(
+                serde_json::from_str(
+                    r#"{
+            "top_gap":24,
+            "auto_hide_apps":["Notepad.EXE"],
+            "gap_apps":[{"exe":"notepad.exe","gap":0},{"exe":"calc.exe","gap":38}]
+        }"#,
+                )
+                .unwrap(),
+            )
+            .unwrap();
+        assert_eq!(
+            preferences.application_layout(Some("notepad.exe")),
+            (true, 0)
+        );
+        assert_eq!(
+            preferences.application_layout(Some("calc.exe")),
+            (false, 38)
+        );
+        assert_eq!(preferences.application_layout(None), (false, 24));
+        for invalid in [
+            r#"{"auto_hide_apps":["calc.exe","CALC.EXE"]}"#,
+            r#"{"auto_hide_apps":["..\\calc.exe"]}"#,
+            r#"{"gap_apps":[{"exe":"notepad.exe","gap":5}]}"#,
+        ] {
+            assert!(preferences
+                .apply(serde_json::from_str(invalid).unwrap())
+                .is_err());
+        }
+        assert_eq!(
+            preferences.application_layout(Some("notepad.exe")),
+            (true, 0)
+        );
+    }
+
+    #[test]
     fn auto_hide_standby_and_fullscreen_preserve_alerts_and_manual_opening() {
         let mut preferences = Preferences::default();
         preferences
@@ -628,36 +765,60 @@ mod tests {
             .unwrap();
         let mut state = Presentation::default();
         assert_eq!(
-            preferences.layer(&state, false, Some(3_999), Instant::now()),
+            preferences.layer(
+                &state,
+                false,
+                preferences.auto_hide,
+                Some(3_999),
+                Instant::now()
+            ),
             Layer::Handle(4)
         );
         assert_eq!(
-            preferences.layer(&state, false, Some(4_000), Instant::now()),
+            preferences.layer(
+                &state,
+                false,
+                preferences.auto_hide,
+                Some(4_000),
+                Instant::now()
+            ),
             Layer::Normal
         );
         state.tucked = true;
         assert_eq!(
-            preferences.layer(&state, false, Some(8_000), Instant::now()),
+            preferences.layer(
+                &state,
+                false,
+                preferences.auto_hide,
+                Some(8_000),
+                Instant::now()
+            ),
             Layer::Handle(10)
         );
         state.alert = true;
         assert_eq!(
-            preferences.layer(&state, false, Some(0), Instant::now()),
+            preferences.layer(
+                &state,
+                false,
+                preferences.auto_hide,
+                Some(0),
+                Instant::now()
+            ),
             Layer::Normal
         );
         assert_eq!(
-            preferences.layer(&state, true, Some(0), Instant::now()),
+            preferences.layer(&state, true, preferences.auto_hide, Some(0), Instant::now()),
             Layer::Hidden
         );
         state.open = true;
         state.forced = true;
         assert_eq!(
-            preferences.layer(&state, true, Some(0), Instant::now()),
+            preferences.layer(&state, true, preferences.auto_hide, Some(0), Instant::now()),
             Layer::Normal
         );
         preferences.enabled = false;
         assert_eq!(
-            preferences.layer(&state, true, Some(0), Instant::now()),
+            preferences.layer(&state, true, preferences.auto_hide, Some(0), Instant::now()),
             Layer::Hidden
         );
     }
@@ -682,17 +843,35 @@ mod tests {
         assert!(state.toggle_snooze(30));
         assert!(!state.open);
         assert_eq!(
-            preferences.layer(&state, false, Some(0), Instant::now()),
+            preferences.layer(
+                &state,
+                false,
+                preferences.auto_hide,
+                Some(0),
+                Instant::now()
+            ),
             Layer::Hidden
         );
         assert!(!state.toggle_snooze(30));
         assert_eq!(
-            preferences.layer(&state, false, Some(0), Instant::now()),
+            preferences.layer(
+                &state,
+                false,
+                preferences.auto_hide,
+                Some(0),
+                Instant::now()
+            ),
             Layer::Normal
         );
         state.snooze_until = Some(SystemTime::UNIX_EPOCH);
         assert_eq!(
-            preferences.layer(&state, false, Some(0), Instant::now()),
+            preferences.layer(
+                &state,
+                false,
+                preferences.auto_hide,
+                Some(0),
+                Instant::now()
+            ),
             Layer::Normal
         );
     }

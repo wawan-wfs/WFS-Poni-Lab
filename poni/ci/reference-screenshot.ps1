@@ -150,6 +150,7 @@ public static class PoniPointer {
                         'notch-closed-size' = 'corner curve'
                         'notch-opacity' = 'opacity when closed'
                         'notch-position' = 'gap from the top edge'
+                        'notch-app-gap' = 'Different gap for these apps'
                         'closed-clock' = 'Clock size'
                         'bluetooth' = 'Low battery alert at'
                         screentime = 'Track screen time'

@@ -27,6 +27,8 @@ Settings kini mencakup **101/201 kontrol standar (50,2%)**. Animations mengendal
 
 ## Modul yang sudah dimulai
 
+General mendukung Auto-hide per aplikasi dan jarak dari tepi atas yang berbeda untuk tiap aplikasi. Pengguna memilih dari aplikasi yang sedang terbuka. Notch kembali memakai pengaturan umum saat fokus pindah ke aplikasi lain.
+
 - **Todo:** tugas dapat memiliki daftar langkah, tenggat, jadwal berulang, dan aturan penyelesaian saat terlambat. Settings mengatur aturan bawaan, durasi snooze, dan retensi Trash. Tab Todo memisahkan Active, Done, dan Trash. Pengingat pada notch tertutup bisa diselesaikan atau ditunda tanpa membuka panel. Teks Indonesia dan Inggris dapat mengisi tenggat atau pengulangan secara lokal dan menawarkan pratinjau. Detail tugas bisa menautkan dan membuka catatan. Tindakan daya belum tersedia.
 - **Notes:** daftar catatan dengan judul dari baris pertama, pencarian, penyimpanan otomatis, serta mode Cards dengan dek, pengacakan, pengulangan, dan skor. Tautan dari Todo langsung membuka catatan yang dipilih. Pengeditan melalui AI serta beberapa pintasan dan animasi belum tersedia.
 - **Weather:** Settings mengatur tampilan modul, kota, satuan °C/km/jam atau °F/mph, serta permintaan lokasi dari Windows atas klik pengguna. Prakiraan menampilkan kondisi saat ini, tujuh jam ke depan dan tujuh hari. Kondisi serta waktu siang atau malam mengubah warna panel. Deteksi lokasi dan tampilan masih perlu dibandingkan pada PC dengan layanan lokasi aktif.

@@ -89,6 +89,8 @@ Empat kontrol standar tambahan mencakup **Step aside for the mouse**, sakelar da
 
 Weather kini memiliki sakelar tampil, pilihan satuan, pencarian kota, dan permintaan posisi Windows atas tindakan pengguna. Satuan yang dipilih juga berlaku di slot cuaca notch. Panel menampilkan suhu terasa, kelembapan, angin, UV, tekanan, waktu terbit dan terbenam, tujuh jam dan tujuh hari jika penyedia mengirim datanya. Kontrol ini berasal dari renderer kustom, sehingga hitungan kontrol standar tetap **105/201 (52,2%)**.
 
+General kini memiliki dua pengaturan per aplikasi. **Auto-hide while these apps are in front** memakai daftar executable aplikasi terbuka. **Different gap for these apps** menyimpan jarak 0–120 px untuk tiap aplikasi. Notch membaca aplikasi yang sedang di depan pada layar terpilih dan kembali ke pengaturan umum ketika fokus berpindah. Pengaturan ini memakai renderer kustom dan berada di luar hitungan 201 kontrol standar. Pengujian beberapa monitor masih diperlukan.
+
 ## Peta bagian dan fungsi kustom
 
 Jumlah pada tabel meliputi kontrol standar. Kolom terakhir merangkum aksi tambahan atau selisih baseline; teks informasi dicatat tanpa dianggap kontrol.
