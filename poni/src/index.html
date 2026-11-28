@@ -62,6 +62,8 @@
 <body>
   <div class="surface" id="surface">
     <button class="closed" id="closed" aria-expanded="false" aria-controls="open">
+      <span id="caps-lock-mark" class="keyboard-mark" role="img" aria-label="Caps Lock is on" title="Caps Lock is on" hidden>A</span>
+      <span id="input-language-mark" class="keyboard-mark" hidden></span>
       <span class="closed-slot" id="closed-slot-left" hidden><span class="closed-slot-value"></span><span class="battery-indicator" role="img" hidden><span class="battery-percent"></span><i class="battery-icon"></i></span></span>
       <span class="closed-clock"><span id="closed-day" hidden></span><time class="clock">--:--</time></span>
       <span id="battery-activity" role="status" hidden></span>
@@ -134,6 +136,7 @@
         </nav>
         <button class="close" id="hide-notch" type="button" title="Hide Poni" aria-label="Hide Poni" hidden>◉</button>
         <span id="header-clock"><time class="clock">--:--</time><small id="header-date"></small></span>
+        <span id="header-keyboard-hud" role="status" hidden></span>
         <span class="battery-indicator" role="img" hidden><span class="battery-percent"></span><i class="battery-icon"></i></span>
         <button class="settings-gear" type="button" id="settings-gear" title="Settings" aria-label="Settings">⚙</button>
         <button class="close" id="close" aria-label="Close panel">×</button>

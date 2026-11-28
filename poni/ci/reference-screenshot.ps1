@@ -151,6 +151,7 @@ public static class PoniPointer {
                         'notch-opacity' = 'opacity when closed'
                         'notch-position' = 'gap from the top edge'
                         'notch-app-gap' = 'Different gap for these apps'
+                        'hud-keyboard' = 'Keep a mark while Caps Lock is on'
                         'closed-clock' = 'Clock size'
                         'bluetooth' = 'Low battery alert at'
                         screentime = 'Track screen time'

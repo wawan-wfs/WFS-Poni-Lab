@@ -8,6 +8,9 @@ const closedDay = document.querySelector('#closed-day');
 const greeting = document.querySelector('#closed-greeting');
 const closedDisplay = window.poniClosedDisplay;
 const closedSlots = [...closed.querySelectorAll('.closed-slot')];
+const capsMark = document.querySelector('#caps-lock-mark');
+const languageMark = document.querySelector('#input-language-mark');
+const headerKeyboardHud = document.querySelector('#header-keyboard-hud');
 const open = document.querySelector('#open');
 const hideNotch = document.querySelector('#hide-notch');
 const status = document.querySelector('#status');
@@ -50,6 +53,10 @@ let nextGreetingCheck = Date.now() + 4000;
 let lastGreetingDay = null;
 let greetingPending = false;
 let preferencesLoaded = false;
+let keyboardSnapshot = null;
+let keyboardHud = null;
+let keyboardPending = false;
+let keyboardHudTimeout;
 let data = { tasks: [], notes: [], timer: { total_ms: 1500000, remaining_ms: 1500000, ends_at_ms: null }, stopwatch: { elapsed_ms: 0, started_at_ms: null, laps: [] }, weather_location: null, world_clocks: [], calendar_events: [] };
 let editingTask = null;
 let ignoreTaskLanguage = false;
@@ -96,6 +103,7 @@ let preferences = {
   clock_format: 'region', clock_with_activities: true, header_clock: true, open_on_hover: true,
   media_enabled: true, music_progress: true, color_glow: true,
   weather_enabled: true, weather_unit: 'metric',
+  keyboard: { enabled:true, lock_keys:true, input_language:true, caps_mark:false, language_mark:false },
   haptics: true, battery_saving: 'off',
   animations: { timer_outline:true, shelf_fly:true, tab_slide:true, shadow:'off', celebrate:true },
   hover_delay: 0, close_delay: 450, module_shortcuts: true,
@@ -179,7 +187,8 @@ function applyPreferences(value) {
   const previous = preferences;
   preferences = { ...preferences, ...value, panel: { ...previous.panel, ...value.panel },
     live: { ...previous.live, ...value.live }, animations: {...previous.animations, ...value.animations},
-    closed_display: { ...closedDisplay.defaults, ...value.closed_display } };
+    closed_display: { ...closedDisplay.defaults, ...value.closed_display },
+    keyboard: { ...previous.keyboard, ...value.keyboard } };
   if (previous.user_name !== preferences.user_name) {
     dismissGreeting();
     if (preferencesLoaded) nextGreetingCheck = Date.now() + 300;
@@ -229,6 +238,8 @@ function applyPreferences(value) {
     if (!selectModule(preferences.default_module)) navigation.querySelector('.tab:not([hidden])')?.click();
   }
   document.querySelector('#header-clock').hidden = !preferences.header_clock;
+  if (!preferences.keyboard.enabled) keyboardHud = null;
+  void sampleKeyboard();
   document.querySelector('#home-calendar').hidden = !preferences.calendar_enabled;
   window.poniMirror?.configure({enabled:preferences.mirror_enabled, shape:preferences.mirror_shape});
   window.poniBattery?.configure(preferences.battery);
@@ -857,6 +868,15 @@ function renderClosedDisplay(now) {
   if (!closedDay.hidden) closedDay.textContent = closedDisplay.day(now);
   closed.style.setProperty('--clock-size', `${closedDisplay.font(panel.height, config.size)}px`);
   closed.classList.toggle('clock-bold', config.bold);
+  capsMark.hidden = !preferences.keyboard.caps_mark || !keyboardSnapshot?.caps;
+  const language = keyboardSnapshot?.layout_count > 1 ? keyboardSnapshot.language_code : '';
+  languageMark.hidden = !preferences.keyboard.language_mark || !language || currentLive?.keyboard === 'input_language';
+  languageMark.textContent = language || '';
+  languageMark.title = keyboardSnapshot?.language_name || '';
+  const capSpace = capsMark.hidden ? 0 : capsMark.offsetWidth + 5;
+  const languageSpace = languageMark.hidden ? 0 : languageMark.offsetWidth + 5;
+  closed.style.setProperty('--caps-mark-space', `${capSpace}px`);
+  closed.style.setProperty('--language-mark-space', `${languageSpace}px`);
   const widths = closedSlots.map((slot, index) => {
     const kind = index === 0 ? config.left : config.right;
     const value = slot.querySelector('.closed-slot-value');
@@ -876,14 +896,56 @@ function renderClosedDisplay(now) {
   const stableSide = side ? Math.max(side, parseInt(closed.style.getPropertyValue('--slot-width'), 10) || 0) : 0;
   if (side) closed.style.setProperty('--slot-width', `${stableSide}px`);
   const centerWidth = closedClock.hidden ? 0 : closedClock.scrollWidth;
-  const summaryWidth = currentLive?.tab === 'system' ? liveTitle.scrollWidth + liveTime.scrollWidth + 52 : 0;
-  const width = Math.min(560, Math.ceil(Math.max(panel.width, centerWidth + 24, summaryWidth) + 2 * stableSide));
+  const summaryWidth = currentLive?.tab === 'system' ? liveTitle.scrollWidth + liveTime.scrollWidth + 52 + capSpace + languageSpace : 0;
+  const centerWithMarks = centerWidth + 24 + 2 * Math.max(capSpace, languageSpace);
+  const width = Math.min(560, Math.ceil(Math.max(panel.width, centerWithMarks, summaryWidth) + 2 * stableSide));
   surface.style.setProperty('--notch-width', `${width}px`);
   if (closedWidth !== width) {
     closedWidth = width;
     updatePanelSize(false);
   }
 }
+
+async function sampleKeyboard() {
+  const config = preferences.keyboard;
+  if (!preferences.panel.enabled || !(config.caps_mark || config.language_mark ||
+      (config.enabled && (config.lock_keys || config.input_language)))) {
+    keyboardSnapshot = null;
+    keyboardHud = null;
+    return;
+  }
+  if (keyboardPending) return;
+  keyboardPending = true;
+  try {
+    const next = await invoke('keyboard_indicators');
+    if (!next) return;
+    const earlier = keyboardSnapshot;
+    keyboardSnapshot = next;
+    const settings = preferences.keyboard;
+    let feedback = null;
+    if (earlier && settings.enabled) {
+      if (settings.input_language && earlier.layout && next.layout && earlier.layout !== next.layout && next.language_code) {
+        feedback = {keyboard:'input_language', title:next.language_name || 'Keyboard language', time:next.language_code};
+      } else if (settings.lock_keys) {
+        const key = [['caps','Caps Lock'], ['num','Num Lock'], ['scroll','Scroll Lock']]
+          .find(([id]) => next[id] !== earlier[id]);
+        if (key) feedback = {keyboard:'lock_keys', title:key[1], time:next[key[0]] ? 'On' : 'Off'};
+      }
+    }
+    if (feedback) {
+      keyboardHud = {...feedback, until:Date.now() + 1500};
+      clearTimeout(keyboardHudTimeout);
+      keyboardHudTimeout = setTimeout(() => {
+        keyboardHud = null;
+        renderLiveActivities();
+      }, 1500);
+    }
+    if (feedback || !earlier || earlier.caps !== next.caps || earlier.language_code !== next.language_code ||
+        earlier.layout_count !== next.layout_count) renderLiveActivities();
+  } catch (_) { keyboardSnapshot = null; }
+  finally { keyboardPending = false; }
+}
+setInterval(() => void sampleKeyboard(), 500);
 
 function dismissGreeting() {
   clearTimeout(greetingTimer);
@@ -987,13 +1049,18 @@ function renderLiveActivities(now = Date.now(), advance = false) {
   if (advance && candidates.length > 1) liveIndex++;
   const summary = settings.enabled && settings.system && open.hidden && systemPeek?.until > now && !otherClosedAlerts() ? systemPeek : null;
   const device = open.hidden && bluetoothPeek?.until > now && !otherClosedAlerts() ? bluetoothPeek : null;
-  currentLive = device || summary || (candidates.length
+  const keyFeedback = keyboardHud?.until > now && preferences.keyboard.enabled && preferences.keyboard[keyboardHud.keyboard] ? keyboardHud : null;
+  headerKeyboardHud.hidden = open.hidden || !keyFeedback;
+  if (!headerKeyboardHud.hidden) headerKeyboardHud.textContent = `${keyFeedback.title} · ${keyFeedback.time}`;
+  document.querySelector('#header-clock').hidden = !preferences.header_clock || !headerKeyboardHud.hidden;
+  currentLive = (open.hidden && !otherClosedAlerts() && keyFeedback) || device || summary || (candidates.length
     ? candidates[(settings.rotate ? liveIndex : 0) % candidates.length]
     : null);
   liveActivity.hidden = !currentLive;
   closed.classList.toggle('has-live', !!currentLive);
   closed.classList.toggle('music-playing', currentLive?.tab === 'home');
   closed.dataset.deviceNotice = device?.kind || '';
+  closed.classList.toggle('keyboard-feedback', !!currentLive?.keyboard);
   closedArtwork.hidden = !artworkUrl || currentLive?.tab !== 'home';
   closed.classList.toggle('keep-live-clock', preferences.clock_with_activities &&
     ['home', 'pomodoro', 'timer'].includes(currentLive?.tab));

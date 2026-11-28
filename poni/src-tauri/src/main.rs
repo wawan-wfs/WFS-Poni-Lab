@@ -31,6 +31,7 @@ mod eye_break;
 mod github;
 mod health;
 mod ics_import;
+mod keyboard;
 mod media_artwork;
 mod notes;
 mod notifs;
@@ -1640,6 +1641,7 @@ fn main() {
             settings::claim_poni_greeting,
             panel::panel_displays,
             window_apps::panel_open_apps,
+            keyboard::keyboard_indicators,
             move_panel,
             shelf::shelf_items,
             shelf::shelf_add,

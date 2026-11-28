@@ -42,6 +42,7 @@
       { id: 'notifications', title: 'Notifications', icon: '♧', color: 'red', link: 'notifs',
         hint: 'View or clear notifications saved by Poni.' },
       { id: 'mirror', title: 'Mirror', icon: '●', color: 'purple' },
+      { id: 'hud', title: 'HUD', icon: '◫', color: 'blue' },
       { id: 'battery', title: 'Battery', icon: '▣', color: 'green' },
       { id: 'dock', title: 'Dock', icon: '▭', color: 'blue',
         hint: 'Dock settings will be available when the Dock is implemented.' },
@@ -118,6 +119,11 @@
     ['general', 'Position along the top', 'notch position left centre right posisi', 'notch-position'],
     ['general', 'Gap from the top edge', 'notch position floating distance jarak atas', 'notch-top-gap'],
     ['general', 'Different gap for these apps', 'active foreground executable jarak untuk aplikasi', 'gap-apps'],
+    ['hud', 'Enable HUD', 'display keyboard notice heads up', 'hud-enabled'],
+    ['hud', 'Caps Lock, Num Lock and Scroll Lock', 'keyboard lock keys alert papan ketik', 'hud-lock-keys'],
+    ['hud', 'Keyboard language', 'layout input change bahasa keyboard', 'hud-keyboard-language'],
+    ['hud', 'Keep a mark while Caps Lock is on', 'closed notch caps lock mark', 'hud-caps-mark'],
+    ['hud', 'Show the keyboard language in the closed Poni', 'layout language notch code', 'hud-language-mark'],
     ['general', 'Show Poni in screenshots & recordings', 'share capture protection privacy rekaman', 'show-in-screenshots'],
     ['general', 'Width', 'closed notch width lebar tertutup', 'notch-width'],
     ['general', 'Height', 'closed notch height tinggi tertutup', 'notch-height'],
@@ -250,7 +256,7 @@
           window.poniFocusPlayback.previewSettings(timer);
         }
       } else {
-        const update = ['panel', 'todo', 'health', 'battery', 'live', 'shelf', 'animations', 'hourly', 'bluetooth', 'closed_display'].includes(source) ? { [source]: patch } : patch;
+        const update = ['panel', 'todo', 'health', 'battery', 'live', 'shelf', 'animations', 'hourly', 'bluetooth', 'keyboard', 'closed_display'].includes(source) ? { [source]: patch } : patch;
         settings = await window.__TAURI__.core.invoke('set_poni_settings', { patch: update });
         broadcast();
       }
@@ -297,6 +303,7 @@
     if (source === 'pomodoro') return pomo;
     if (source === 'closed_display') return { ...window.poniClosedDisplay.defaults, ...settings.closed_display };
     if (source === 'bluetooth') return { enabled: true, low_threshold: 20, ...settings.bluetooth };
+    if (source === 'keyboard') return { enabled:true, lock_keys:true, input_language:true, caps_mark:false, language_mark:false, ...settings.keyboard };
     if (['panel', 'todo', 'health', 'battery', 'live', 'shelf', 'animations', 'hourly'].includes(source)) return settings[source];
     if (source === 'shortcuts') return settings.shortcuts || { toggle: 'Alt+N', snooze: '', minutes: 30 };
     if (source === 'startup') return { launch_at_login: launchAtLogin };
@@ -798,6 +805,21 @@
     content.append(results);
   }
 
+  function keyboardHud(content) {
+    const controls = group(content);
+    const enabled = values('keyboard').enabled;
+    toggle(controls, 'hud-enabled', 'Enable HUD', 'Show brief keyboard status messages on Poni.', 'enabled', 'keyboard');
+    toggle(controls, 'hud-lock-keys', 'Caps Lock, Num Lock and Scroll Lock',
+      'Show when a lock key turns on or off.', 'lock_keys', 'keyboard', !enabled);
+    toggle(controls, 'hud-keyboard-language', 'Keyboard language',
+      'Show the active layout when it changes.', 'input_language', 'keyboard', !enabled);
+    const marks = group(content, 'Closed Poni');
+    toggle(marks, 'hud-caps-mark', 'Keep a mark while Caps Lock is on',
+      'Show a small A on the left of the closed notch.', 'caps_mark', 'keyboard');
+    toggle(marks, 'hud-language-mark', 'Show the keyboard language in the closed Poni',
+      'Show a language code on the right when more than one layout is installed.', 'language_mark', 'keyboard');
+  }
+
   function shelf(content) {
     const actions = group(content);
     toggle(actions, 'shelf-drop-enabled', 'Drop actions', null, 'drop_enabled', 'shelf');
@@ -1257,6 +1279,7 @@
         else if (active === 'screentime' && screenTime) screenTimeControls(controls);
         else if (active === 'bluetooth') bluetooth(controls);
         else if (active === 'weather') weather(controls);
+        else if (active === 'hud') keyboardHud(controls);
         else if (active === 'pomodoro' && pomo) pomodoroControls(controls);
         else feature(controls, current);
       }

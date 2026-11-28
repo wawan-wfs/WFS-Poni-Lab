@@ -14,6 +14,7 @@ FIXTURE = """
   const defaults = {
     user_name:'', closed_display:{mode:'time',size:'normal',bold:false,left:'none',right:'none'},
     weather_enabled:true, weather_unit:'metric',
+    keyboard:{enabled:true,lock_keys:true,input_language:true,caps_mark:false,language_mark:false},
     clock_format:'region', header_clock:true, open_on_hover:true, hover_delay:0, close_delay:450,
     media_enabled:true, music_progress:true, color_glow:true, haptics:true, battery_saving:'off',
     animations:{timer_outline:true, shelf_fly:true, tab_slide:true, shadow:'off', celebrate:true},
@@ -163,13 +164,14 @@ FIXTURE = """
         return settings;
       }
       if (command === 'set_poni_settings') {
-        const { panel, todo, health, battery, bluetooth, closed_display, live, shelf, animations, hourly, ...patch } = args.patch;
+        const { panel, todo, health, battery, bluetooth, keyboard, closed_display, live, shelf, animations, hourly, ...patch } = args.patch;
         Object.assign(settings, patch);
         if (panel) Object.assign(settings.panel, panel);
         if (todo) Object.assign(settings.todo, todo);
         if (health) Object.assign(settings.health, health);
         if (battery) Object.assign(settings.battery, battery);
         if (bluetooth) Object.assign(settings.bluetooth, bluetooth);
+        if (keyboard) Object.assign(settings.keyboard, keyboard);
         if (closed_display) Object.assign(settings.closed_display, closed_display);
         if (live) Object.assign(settings.live, live);
         if (shelf) Object.assign(settings.shelf, shelf);
@@ -209,6 +211,9 @@ FIXTURE = """
       }
       if (command === 'panel_displays') return [{id:'monitor:fixture', label:'Display 1 · 1024 × 768'}];
       if (command === 'panel_open_apps') return ['notepad.exe', 'paint.exe'];
+      if (command === 'keyboard_indicators') return {caps:false,num:false,scroll:false,layout:'00000409',
+        language_code:'ENG', language_name:'English', layout_count:1,
+        ...JSON.parse(localStorage.getItem('test-keyboard') || '{}')};
       if (command === 'set_panel_open') { sessionStorage.setItem('test-panel-state', JSON.stringify(args)); return; }
       if (command === 'move_panel') { sessionStorage.setItem('test-panel-move', JSON.stringify(args)); return; }
       if (command === 'health_state') return {today:{water:2, breaks:1, mindful:1}, last_break_ms:null, streak:1};
@@ -789,6 +794,50 @@ def test_weather_settings(page):
     page.wait_for_function("JSON.parse(localStorage.getItem('test-weather-location')).name === 'Current location'")
     popup.close()
 
+def test_keyboard_hud(page):
+    page.evaluate('window.testShortcut()')
+    popup, settings = open_settings(page)
+    settings.get_by_role('button', name='HUD', exact=True).click()
+    settings.locator('#settings-hud-caps-mark').check()
+    settings.locator('#settings-hud-language-mark').check()
+    caps = page.locator('#caps-lock-mark')
+    language = page.locator('#input-language-mark')
+    expect(caps).to_be_hidden()
+    expect(language).to_be_hidden()
+
+    def keyboard(**patch):
+        page.evaluate("""patch => {
+          const before = JSON.parse(localStorage.getItem('test-keyboard') || '{}');
+          localStorage.setItem('test-keyboard', JSON.stringify({...before,...patch}));
+        }""", patch)
+
+    keyboard(caps=True, layout_count=2)
+    expect(page.locator('#notch-live-title')).to_have_text('Caps Lock')
+    expect(page.locator('#notch-live-time')).to_have_text('On')
+    expect(caps).to_be_visible()
+    expect(language).to_have_text('ENG')
+
+    keyboard(layout='00000421', language_code='IND', language_name='Indonesian')
+    expect(page.locator('#notch-live-title')).to_have_text('Indonesian')
+    expect(language).to_be_hidden()
+    expect(language).to_be_visible()
+    expect(language).to_have_text('IND')
+
+    page.evaluate('window.testShortcut()')
+    keyboard(num=True)
+    expect(page.locator('#header-keyboard-hud')).to_have_text('Num Lock · On')
+    expect(page.locator('#header-clock')).to_be_hidden()
+    settings.locator('#settings-hud-enabled').uncheck()
+    expect(settings.locator('#settings-hud-lock-keys')).to_be_disabled()
+    expect(page.locator('#header-keyboard-hud')).to_be_hidden()
+    expect(page.locator('#header-clock')).to_be_visible()
+    page.evaluate('window.testShortcut()')
+    expect(caps).to_be_visible()
+    settings.locator('#settings-hud-caps-mark').uncheck()
+    expect(caps).to_be_hidden()
+    popup.close()
+
+
 def main():
     root = Path(__file__).resolve().parents[1]
     handler = partial(SimpleHTTPRequestHandler, directory=str(root / 'src'))
@@ -799,7 +848,7 @@ def main():
                 executable = which('chromium') or which('chromium-browser') or which('google-chrome')
                 options = {'executable_path': executable} if executable else {}
                 browser = playwright.chromium.launch(headless=True, args=['--no-sandbox'], **options)
-                for scenario in [test_settings, test_closed_poni, test_weather_settings]:
+                for scenario in [test_settings, test_closed_poni, test_weather_settings, test_keyboard_hud]:
                     context = browser.new_context(viewport={'width': 900, 'height': 600}, locale='en-US', timezone_id='UTC')
                     context.set_default_timeout(7000)
                     errors = []

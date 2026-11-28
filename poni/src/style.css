@@ -21,8 +21,11 @@ button { color: inherit; cursor: pointer; }
 .closed.clock-bold .closed-clock { font-weight: 750; }
 .closed.clock-bold #closed-day { font-weight: 700; }
 .closed-slot { display: flex; align-items: center; justify-content: center; position: absolute; inset-block: 0; width: max-content; min-width: var(--slot-width, 0px); max-width: 112px; padding-inline: 5px; font-size: 11px; font-variant-numeric: tabular-nums; }
-#closed-slot-left { left: 8px; }
-#closed-slot-right { right: 8px; }
+#closed-slot-left { left: calc(8px + var(--caps-mark-space, 0px)); }
+#closed-slot-right { right: calc(8px + var(--language-mark-space, 0px)); }
+.keyboard-mark { position: absolute; inset-block-start: 50%; transform: translateY(-50%); font-size: 9px; font-weight: 700; white-space: nowrap; }
+#caps-lock-mark { left: 8px; padding: 0 4px; border: 1px solid #cfb8f6; color: #ead8ff; border-radius: 4px; }
+#input-language-mark { right: 8px; padding: 1px 4px; background: #253044; border-radius: 4px; color: #b5d8ff; }
 .closed-slot-value { white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
 .closed-slot[data-kind="net"] .closed-slot-value { white-space: pre; line-height: 11px; }
 .closed-slot[data-kind="battery"] .closed-slot-value, .closed-slot:not([data-kind="battery"]) .battery-indicator { display: none; }
@@ -57,6 +60,8 @@ button { color: inherit; cursor: pointer; }
 .notch-live b { flex: none; color: #ffb859; font-variant-numeric: tabular-nums; }
 .closed[data-device-notice="connected"] .notch-live b { color: #70b9ff; }
 .closed[data-device-notice="low"] .notch-live b { color: #ff706a; }
+.closed.keyboard-feedback .notch-live b { color: #a8d5ff; }
+.closed.has-live .notch-live { margin-left: var(--caps-mark-space, 0px); margin-right: var(--language-mark-space, 0px); }
 @keyframes battery-reveal { from { opacity: 0; transform: translateY(2px); } }
 @media (prefers-reduced-motion: reduce) { .battery-alert #battery-activity { animation: none; } }
 .open { position: absolute; inset: 0; display: flex; flex-direction: column; background: #000; border-radius: 0 0 27px 27px; padding: 8px 18px 13px; overflow: hidden; }
@@ -76,6 +81,7 @@ nav { display: flex; align-items: center; gap: 4px; flex: 1; overflow: auto; scr
 header .clock { font-weight: 700; white-space: nowrap; font-size: 13px; }
 #header-clock { display: flex; align-items: baseline; gap: 5px; white-space: nowrap; }
 #header-date { color: #a7a7af; font-size: 10px; }
+#header-keyboard-hud { flex: none; max-width: 145px; padding: 3px 6px; border-radius: 5px; background: #233548; color: #d9ebff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; }
 .close { font-size: 20px; }
 main { flex: 1; min-height: 0; overflow: auto; }
 .home { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; padding-top: 14px; }

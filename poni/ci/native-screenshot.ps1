@@ -487,6 +487,29 @@ try {
         Save-Screen 'settings-closed-clock.png'
         Find-Setting 'units weather'
         Save-Screen 'settings-weather.png'
+        Find-Setting 'keep a mark while caps lock is on'
+        [System.Windows.Forms.SendKeys]::SendWait(' ')
+        if (!(Wait-PoniState { (Read-PoniProfile).settings.keyboard.caps_mark -eq $true })) {
+            throw 'The Caps Lock indicator setting did not save.'
+        }
+        $capsKey = [System.Windows.Forms.Keys]::CapsLock
+        $capsBefore = [System.Windows.Forms.Control]::IsKeyLocked($capsKey)
+        try {
+            if (!$capsBefore) {
+                [CursorPosition]::keybd_event(0x14, 0, 0, [UIntPtr]::Zero)
+                [CursorPosition]::keybd_event(0x14, 0, 2, [UIntPtr]::Zero)
+            }
+            if (!(Wait-PoniState { [System.Windows.Forms.Control]::IsKeyLocked($capsKey) })) {
+                throw 'Windows did not register Caps Lock for the indicator check.'
+            }
+            Start-Sleep -Seconds 3
+            Save-Screen 'hud-caps-lock.png'
+        } finally {
+            if ([System.Windows.Forms.Control]::IsKeyLocked($capsKey) -ne $capsBefore) {
+                [CursorPosition]::keybd_event(0x14, 0, 0, [UIntPtr]::Zero)
+                [CursorPosition]::keybd_event(0x14, 0, 2, [UIntPtr]::Zero)
+            }
+        }
         if (!$savedSettings.settings.panel.warm_night -or $savedSettings.settings.panel.warmth -ne 100) {
             throw 'The night warmth controls did not save the enabled state and strength.'
         }

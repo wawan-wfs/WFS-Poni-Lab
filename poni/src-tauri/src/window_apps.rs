@@ -95,7 +95,7 @@ mod native {
             }
             1
         }
-        let mut found = BTreeSet::new();
+        let mut found = BTreeSet::<String>::new();
         unsafe {
             EnumWindows(
                 Some(collect),

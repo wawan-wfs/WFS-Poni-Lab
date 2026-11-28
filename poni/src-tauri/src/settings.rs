@@ -1,4 +1,4 @@
-use crate::{battery, bluetooth, health, panel, shelf, shortcuts, sound, todo, Store};
+use crate::{battery, bluetooth, health, keyboard, panel, shelf, shortcuts, sound, todo, Store};
 use serde::{Deserialize, Serialize};
 use std::{collections::HashSet, sync::Mutex};
 use tauri::{AppHandle, Emitter, State};
@@ -323,6 +323,7 @@ pub(super) struct PoniSettings {
     pub(super) health: health::Preferences,
     battery: battery::Preferences,
     bluetooth: bluetooth::Preferences,
+    keyboard: keyboard::Preferences,
     live: LiveActivities,
     pub(super) shelf: shelf::Preferences,
     pub(super) bedtime_reminder: bool,
@@ -369,6 +370,7 @@ impl Default for PoniSettings {
             health: health::Preferences::default(),
             battery: battery::Preferences::default(),
             bluetooth: bluetooth::Preferences::default(),
+            keyboard: keyboard::Preferences::default(),
             live: LiveActivities::default(),
             shelf: shelf::Preferences::default(),
             bedtime_reminder: false,
@@ -416,6 +418,7 @@ pub(super) struct SettingsPatch {
     health: Option<health::Patch>,
     battery: Option<battery::Patch>,
     bluetooth: Option<bluetooth::Patch>,
+    keyboard: Option<keyboard::Patch>,
     live: Option<LiveActivitiesPatch>,
     shelf: Option<shelf::PreferencesPatch>,
     bedtime_reminder: Option<bool>,
@@ -554,6 +557,9 @@ impl PoniSettings {
         }
         if let Some(bluetooth) = patch.bluetooth {
             self.bluetooth.apply(bluetooth)?;
+        }
+        if let Some(keyboard) = patch.keyboard {
+            self.keyboard.apply(keyboard);
         }
         if let Some(live) = patch.live {
             self.live.apply(live)?;
