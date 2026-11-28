@@ -91,7 +91,7 @@ Weather kini memiliki sakelar tampil, pilihan satuan, pencarian kota, dan permin
 
 General kini memiliki dua pengaturan per aplikasi. **Auto-hide while these apps are in front** memakai daftar executable aplikasi terbuka. **Different gap for these apps** menyimpan jarak 0–120 px untuk tiap aplikasi. Notch membaca aplikasi yang sedang di depan pada layar terpilih dan kembali ke pengaturan umum ketika fokus berpindah. Pengaturan ini memakai renderer kustom dan berada di luar hitungan 201 kontrol standar. Pengujian beberapa monitor masih diperlukan.
 
-Lima padanan standar HUD menambahkan sakelar HUD, pesan perubahan Caps Lock, Num Lock dan Scroll Lock, pesan perubahan tata letak keyboard, serta dua tanda tetap pada notch tertutup. Tanda bahasa muncul saat Windows memiliki beberapa tata letak. Total **110/201 kontrol standar (54,7%)** memiliki padanan setidaknya sebagian. HUD volume, kecerahan, dan perangkat lain masih perlu dibuat.
+Lima padanan standar HUD menambahkan sakelar HUD, pesan perubahan Caps Lock, Num Lock dan Scroll Lock, pesan perubahan tata letak keyboard, serta dua tanda tetap pada notch tertutup. Pesan keyboard dapat menampilkan notch sementara saat Auto-hide aktif. Tanda bahasa muncul saat Windows memiliki beberapa tata letak. Total **110/201 kontrol standar (54,7%)** memiliki padanan setidaknya sebagian. HUD volume, kecerahan, dan perangkat lain masih perlu dibuat.
 
 ## Peta bagian dan fungsi kustom
 

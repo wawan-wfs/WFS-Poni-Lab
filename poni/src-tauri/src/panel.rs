@@ -175,6 +175,7 @@ pub(super) struct Presentation {
     pub(super) open: bool,
     pub(super) tall: bool,
     pub(super) alert: bool,
+    pub(super) brief_reveal: bool,
     pub(super) tucked: bool,
     pub(super) forced: bool,
     pub(super) visible: Option<bool>,
@@ -446,6 +447,9 @@ impl Preferences {
         if state.tucked {
             return Layer::Handle(10);
         }
+        if state.brief_reveal {
+            return Layer::Normal;
+        }
         let standby = self.standby_show
             && idle_ms.is_some_and(|ms| ms >= u32::from(self.standby_secs) * 1000);
         if auto_hide && !state.edge_revealed && !standby {
@@ -462,6 +466,7 @@ impl Preferences {
             && !auto_hide
             && !state.open
             && !state.alert
+            && !state.brief_reveal
             && !state.tucked
             && state.move_preview.is_none()
     }
@@ -774,6 +779,18 @@ mod tests {
             ),
             Layer::Handle(4)
         );
+        state.brief_reveal = true;
+        assert_eq!(
+            preferences.layer(
+                &state,
+                false,
+                preferences.auto_hide,
+                Some(0),
+                Instant::now()
+            ),
+            Layer::Normal
+        );
+        state.brief_reveal = false;
         assert_eq!(
             preferences.layer(
                 &state,

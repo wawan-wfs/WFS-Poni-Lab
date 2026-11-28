@@ -494,21 +494,45 @@ try {
         }
         $capsKey = [System.Windows.Forms.Keys]::CapsLock
         $capsBefore = [System.Windows.Forms.Control]::IsKeyLocked($capsKey)
-        try {
-            if (!$capsBefore) {
+        function Set-CapsLockForObservation([bool]$enabled) {
+            if ([System.Windows.Forms.Control]::IsKeyLocked($capsKey) -ne $enabled) {
                 [CursorPosition]::keybd_event(0x14, 0, 0, [UIntPtr]::Zero)
                 [CursorPosition]::keybd_event(0x14, 0, 2, [UIntPtr]::Zero)
             }
+        }
+        try {
+            Set-CapsLockForObservation $false
+            Start-Sleep -Seconds 2
+            Find-Setting 'auto-hide top edge mouse hidden'
+            [System.Windows.Forms.SendKeys]::SendWait(' ')
+            if (!(Wait-PoniState { (Read-NotchRuleGeometry).height -eq 4 })) {
+                throw 'Auto-hide did not park the notch before the keyboard HUD test.'
+            }
+            Set-CapsLockForObservation $true
             if (!(Wait-PoniState { [System.Windows.Forms.Control]::IsKeyLocked($capsKey) })) {
                 throw 'Windows did not register Caps Lock for the indicator check.'
             }
-            Start-Sleep -Seconds 3
-            Save-Screen 'hud-caps-lock.png'
-        } finally {
-            if ([System.Windows.Forms.Control]::IsKeyLocked($capsKey) -ne $capsBefore) {
-                [CursorPosition]::keybd_event(0x14, 0, 0, [UIntPtr]::Zero)
-                [CursorPosition]::keybd_event(0x14, 0, 2, [UIntPtr]::Zero)
+            if (!(Wait-PoniState { (Read-NotchRuleGeometry).height -eq 32 })) {
+                Save-Screen 'hud-caps-lock-reveal-failure.png'
+                throw 'The keyboard HUD did not briefly reveal the closed notch.'
             }
+            if (!(Wait-PoniState { (Read-NotchRuleGeometry).height -eq 4 })) {
+                throw 'Auto-hide did not resume when the keyboard HUD finished.'
+            }
+            Set-CapsLockForObservation $false
+            Start-Sleep -Seconds 2
+            Find-Setting 'auto-hide top edge mouse hidden'
+            [System.Windows.Forms.SendKeys]::SendWait(' ')
+            if (!(Wait-PoniState { (Read-PoniProfile).settings.panel.auto_hide -eq $false })) {
+                throw 'The Settings switch did not turn Auto-hide back off.'
+            }
+            Set-CapsLockForObservation $true
+            Start-Sleep -Seconds 2
+            Save-Screen 'hud-caps-lock.png'
+            @{ briefly_revealed = $true; returned_to_auto_hide = $true; caps_mark_enabled = $true } |
+                ConvertTo-Json | Set-Content -LiteralPath (Join-Path $outputDir 'hud-keyboard.json') -Encoding UTF8
+        } finally {
+            Set-CapsLockForObservation $capsBefore
         }
         if (!$savedSettings.settings.panel.warm_night -or $savedSettings.settings.panel.warmth -ne 100) {
             throw 'The night warmth controls did not save the enabled state and strength.'

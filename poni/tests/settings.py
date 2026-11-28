@@ -814,6 +814,7 @@ def test_keyboard_hud(page):
     keyboard(caps=True, layout_count=2)
     expect(page.locator('#notch-live-title')).to_have_text('Caps Lock')
     expect(page.locator('#notch-live-time')).to_have_text('On')
+    page.wait_for_function("JSON.parse(sessionStorage.getItem('test-panel-state')).briefReveal === true")
     expect(caps).to_be_visible()
     expect(language).to_have_text('ENG')
 

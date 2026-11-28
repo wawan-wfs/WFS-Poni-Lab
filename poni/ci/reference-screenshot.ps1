@@ -151,7 +151,7 @@ public static class PoniPointer {
                         'notch-opacity' = 'opacity when closed'
                         'notch-position' = 'gap from the top edge'
                         'notch-app-gap' = 'Different gap for these apps'
-                        'hud-keyboard' = 'Keep a mark while Caps Lock is on'
+                        'hud-keyboard' = 'HUD keyboard layout'
                         'closed-clock' = 'Clock size'
                         'bluetooth' = 'Low battery alert at'
                         screentime = 'Track screen time'
@@ -175,6 +175,12 @@ public static class PoniPointer {
                         Start-Sleep -Milliseconds 250
                         [System.Windows.Forms.SendKeys]::SendWait('{ENTER}')
                         Start-Sleep -Seconds 2
+                        if ($entry.Key -eq 'hud-keyboard') {
+                            Save-Desktop 'settings-hud.png'
+                            [PoniPointer]::SetCursorPos(782, 492) | Out-Null
+                            [PoniPointer]::mouse_event(0x0800, 0, 0, 4294966576, [UIntPtr]::Zero)
+                            Start-Sleep -Milliseconds 600
+                        }
                         Save-Desktop "settings-$($entry.Key).png"
                     }
                 }

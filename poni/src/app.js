@@ -57,6 +57,7 @@ let keyboardSnapshot = null;
 let keyboardHud = null;
 let keyboardPending = false;
 let keyboardHudTimeout;
+let keyboardReveal = false;
 let data = { tasks: [], notes: [], timer: { total_ms: 1500000, remaining_ms: 1500000, ends_at_ms: null }, stopwatch: { elapsed_ms: 0, started_at_ms: null, laps: [] }, weather_location: null, world_clocks: [], calendar_events: [] };
 let editingTask = null;
 let ignoreTaskLanguage = false;
@@ -171,7 +172,8 @@ function updatePanelSize(isOpen, focus = false) {
   open.classList.toggle('tall', tall);
   const seq = ++panelSequence;
   const taskAlert = !isOpen && (otherClosedAlerts() || !musicPeek.hidden);
-  panelReady.then(() => invoke('set_panel_open', { session: panelSession, open: isOpen, tall, focus, seq, taskAlert, tucked: notchTucked, contentWidth: closedWidth }))
+  const briefReveal = !isOpen && keyboardReveal;
+  panelReady.then(() => invoke('set_panel_open', { session: panelSession, open: isOpen, tall, focus, seq, taskAlert, briefReveal, tucked: notchTucked, contentWidth: closedWidth }))
     .catch(error => { status.textContent = String(error); });
 }
 
@@ -1060,7 +1062,12 @@ function renderLiveActivities(now = Date.now(), advance = false) {
   closed.classList.toggle('has-live', !!currentLive);
   closed.classList.toggle('music-playing', currentLive?.tab === 'home');
   closed.dataset.deviceNotice = device?.kind || '';
-  closed.classList.toggle('keyboard-feedback', !!currentLive?.keyboard);
+  const reveal = !!currentLive?.keyboard;
+  closed.classList.toggle('keyboard-feedback', reveal);
+  if (keyboardReveal !== reveal) {
+    keyboardReveal = reveal;
+    if (open.hidden) updatePanelSize(false);
+  }
   closedArtwork.hidden = !artworkUrl || currentLive?.tab !== 'home';
   closed.classList.toggle('keep-live-clock', preferences.clock_with_activities &&
     ['home', 'pomodoro', 'timer'].includes(currentLive?.tab));
