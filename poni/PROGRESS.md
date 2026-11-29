@@ -31,7 +31,7 @@ General mendukung Auto-hide per aplikasi dan jarak dari tepi atas yang berbeda u
 
 **120/201 kontrol standar (59,7%)** memiliki padanan setidaknya sebagian. Buddy memakai model asli, mengikuti tetikus, berkedip, bergerak saat ada musik, dan memakai jendela tersendiri untuk mode Free. Pengguna juga bisa memilih PNG, GIF, WebP, atau JPEG untuk keadaan biasa, tidur, dan saat menunggu jawaban AI Chat. Klik Buddy membuka balon yang berbagi percakapan dengan tab AI Chat dan memakai model Ollama lokal. Render 3D berhenti sementara ketika pose sudah tenang.
 
-Settings Notifications mengatur masa simpan 1–90 hari, batas 20–1000 entri, dan sakelar riwayat. Mematikan sakelar menghapus riwayat dan menghentikan pencatatan baru. Riwayat internal tersimpan di profil tanpa enkripsi dan baru mencakup notifikasi Poni.
+Settings Notifications mengatur masa simpan 1–90 hari, batas 20–1000 entri, sakelar riwayat, serta tombol Clear history dengan konfirmasi. Mematikan sakelar menghapus riwayat dan menghentikan pencatatan baru. Riwayat internal tersimpan di profil tanpa enkripsi dan baru mencakup notifikasi Poni.
 
 ## Modul yang sudah dimulai
 

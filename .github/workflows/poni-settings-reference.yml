@@ -1,11 +1,6 @@
 name: Poni 1.8.1 Settings observation
 on:
   workflow_dispatch:
-  push:
-    branches: [poni/rebuild]
-    paths:
-      - .github/workflows/poni-settings-reference.yml
-      - poni/ci/reference-screenshot.ps1
 permissions:
   contents: read
 jobs:

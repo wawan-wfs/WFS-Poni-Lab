@@ -136,6 +136,7 @@
     ['notifications', 'Notification history', 'history retention history notifications riwayat notifikasi', 'notification-history'],
     ['notifications', 'Keep for', 'notification history retention days hari', 'notification_days'],
     ['notifications', 'Keep at most', 'notification history maximum limit jumlah', 'notification_max'],
+    ['notifications', 'Clear history', 'notification history delete clear hapus riwayat', 'notification-clear'],
     ['general', 'Show Poni in screenshots & recordings', 'share capture protection privacy rekaman', 'show-in-screenshots'],
     ['general', 'Width', 'closed notch width lebar tertutup', 'notch-width'],
     ['general', 'Height', 'closed notch height tinggi tertutup', 'notch-height'],
@@ -1301,6 +1302,7 @@
         input.addEventListener('keydown', event => { if (event.key === 'Enter') input.blur(); });
         row(controls, title, `${min}–${max} ${unit}. Older entries are removed first.`, input);
       }
+      if (settings.notification_history !== false) notificationClear(controls);
     }
     if (!page.link) return;
     const title = names[page.link] || page.title;
@@ -1310,6 +1312,47 @@
     if (page.id === 'chat') {
       content.append(button('Open Translate', () => void openLink('translate')));
     }
+  }
+
+  function notificationClear(container) {
+    const node = create('div', 'settings-row');
+    const label = create('span', 'settings-label');
+    const detail = create('small', null, 'Loading…');
+    const actions = create('span', 'settings-row-actions');
+    label.append(create('span', null, 'Clear history'), detail);
+    node.append(label, actions);
+    container.append(node);
+    let count = 0;
+
+    function draw(confirming = false) {
+      if (!node.isConnected) return;
+      actions.replaceChildren();
+      detail.textContent = count ? `${count} notification${count === 1 ? '' : 's'} kept now` : 'Nothing kept yet';
+      if (!count) return;
+      if (confirming) {
+        actions.append(button('Cancel', () => draw()));
+        const confirm = button(`Clear ${count}`, async () => {
+          actions.querySelectorAll('button').forEach(control => { control.disabled = true; });
+          try {
+            const saved = await window.__TAURI__.core.invoke('update_notification_history', {action:'clear', id:null});
+            count = saved.length;
+            draw();
+          } catch (error) {
+            detail.textContent = String(error);
+            actions.replaceChildren(button('Retry', () => draw(true)), button('Cancel', () => draw()));
+          }
+        });
+        actions.append(confirm);
+        return;
+      }
+      const clear = button('Clear', () => draw(true));
+      clear.id = 'settings-notification-clear';
+      actions.append(clear);
+    }
+
+    window.__TAURI__.core.invoke('notification_history')
+      .then(items => { count = items.length; draw(); })
+      .catch(error => { if (node.isConnected) detail.textContent = String(error); });
   }
 
   function drawSearch(query) {

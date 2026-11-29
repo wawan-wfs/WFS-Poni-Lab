@@ -91,6 +91,12 @@ FIXTURE = """
       }
       if (command === 'get_poni_settings') return settings;
       if (command === 'buddy_frame') return {visible:true,x:120,y:55,sleeping:false,music:false};
+      if (command === 'notification_history' || command === 'update_notification_history') {
+        let history = JSON.parse(localStorage.getItem('test-notification-history') || '[]');
+        if (command === 'update_notification_history' && args.action === 'clear') history = [];
+        localStorage.setItem('test-notification-history', JSON.stringify(history));
+        return history;
+      }
       if (command === 'buddy_chat_view') return {tail_right:true,tail_y:16,thinking:false};
       if (command === 'close_buddy_chat') { setTimeout(() => window.close(), 50); return; }
       if (command === 'chat_state') return readChat();
@@ -885,11 +891,23 @@ def test_keyboard_hud(page):
 
 
 def test_notification_settings(page):
+    page.evaluate("""localStorage.setItem('test-notification-history', JSON.stringify([
+      {id:'1', source:'timer', title:'One', body:'', created_at_ms:Date.now(), read:false},
+      {id:'2', source:'todo', title:'Two', body:'', created_at_ms:Date.now(), read:false}
+    ]))""")
     page.evaluate('window.testShortcut()')
     popup, settings = open_settings(page)
     settings.get_by_role('button', name='Notifications', exact=True).click()
     history = settings.locator('#settings-notification-history')
     expect(history).to_be_checked()
+    expect(settings.get_by_text('2 notifications kept now')).to_be_visible()
+    settings.get_by_role('button', name='Clear', exact=True).click()
+    settings.get_by_role('button', name='Cancel', exact=True).click()
+    expect(settings.get_by_text('2 notifications kept now')).to_be_visible()
+    settings.get_by_role('button', name='Clear', exact=True).click()
+    settings.get_by_role('button', name='Clear 2', exact=True).click()
+    expect(settings.get_by_text('Nothing kept yet')).to_be_visible()
+    assert page.evaluate("JSON.parse(localStorage.getItem('test-notification-history')).length") == 0
     days = settings.locator('#settings-notification_days')
     maximum = settings.locator('#settings-notification_max')
     days.fill('14')

@@ -1,8 +1,6 @@
 name: Poni Rust build and tests
 on:
   workflow_dispatch:
-  push:
-    branches: [poni/rebuild]
 permissions:
   contents: read
 jobs:
