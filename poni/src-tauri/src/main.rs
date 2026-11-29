@@ -34,6 +34,7 @@ mod github;
 mod health;
 mod ics_import;
 mod keyboard;
+mod lyrics;
 mod media_artwork;
 mod notes;
 mod notifs;
@@ -257,6 +258,8 @@ struct Forecast {
 struct MediaSnapshot {
     title: String,
     artist: String,
+    album: Option<String>,
+    playback_rate: f64,
     playing: bool,
     position_ms: Option<u64>,
     duration_ms: Option<u64>,
@@ -1154,14 +1157,39 @@ async fn current_media(
         let info = session.GetPlaybackInfo().map_err(|e| e.to_string())?;
         let playing = info.PlaybackStatus().map_err(|e| e.to_string())?
             == GlobalSystemMediaTransportControlsSessionPlaybackStatus::Playing;
+        let playback_rate = info
+            .PlaybackRate()
+            .ok()
+            .and_then(|rate| rate.Value().ok())
+            .filter(|rate| rate.is_finite() && *rate > 0.0)
+            .unwrap_or(1.0);
         let timeline = session.GetTimelineProperties().ok();
         let times = timeline.and_then(|value| {
             let start = value.StartTime().ok()?.Duration;
             let end = value.EndTime().ok()?.Duration;
             let position = value.Position().ok()?.Duration;
             let total = end.saturating_sub(start).max(0) as u64 / 10_000;
-            let elapsed = position.saturating_sub(start).max(0) as u64 / 10_000;
-            Some((elapsed.min(total), total))
+            let mut elapsed = position.saturating_sub(start).max(0) as u64 / 10_000;
+            if playing {
+                if let Some((updated, now)) = value.LastUpdatedTime().ok().zip(now_ms().ok()) {
+                    const WINDOWS_EPOCH_MS: u64 = 11_644_473_600_000;
+                    let updated_ms = (updated.UniversalTime.max(0) as u64 / 10_000)
+                        .saturating_sub(WINDOWS_EPOCH_MS);
+                    if updated_ms > 0 {
+                        let advance =
+                            (now.saturating_sub(updated_ms) as f64 * playback_rate) as u64;
+                        elapsed = elapsed.saturating_add(advance);
+                    }
+                }
+            }
+            Some((
+                if total > 0 {
+                    elapsed.min(total)
+                } else {
+                    elapsed
+                },
+                total,
+            ))
         });
         let title = props.Title().map_err(|e| e.to_string())?.to_string();
         let artist = props.Artist().map_err(|e| e.to_string())?.to_string();
@@ -1181,6 +1209,8 @@ async fn current_media(
         Ok(Some(MediaSnapshot {
             title,
             artist,
+            album,
+            playback_rate,
             playing,
             position_ms: times.map(|item| item.0),
             duration_ms: times.map(|item| item.1),
@@ -1783,6 +1813,7 @@ fn main() {
             timer_notice_action,
             media_control,
             current_media,
+            lyrics::lookup_lyrics,
             stopwatch_action,
             set_panel_open,
             initialize_panel

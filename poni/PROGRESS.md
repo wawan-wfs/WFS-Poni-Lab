@@ -68,3 +68,5 @@ Warna hangat malam hari berlaku pada latar notch dengan transisi 45 menit dan pr
 Launch at login memakai entri startup Windows untuk pengguna yang menjalankan Poni Rebuild. Pengguna dapat mengaktifkan dan menghapus entri itu dari General.
 
 Pengujian browser menggunakan backend tiruan untuk memeriksa alur modul. Runner Windows menjalankan tes Rust, membuat build dan installer, serta memeriksa pembukaan panel melalui Alt+N dan perubahan tinggi panel saat berpindah modul. Fitur yang memerlukan perangkat, akses akun, atau layanan eksternal juga memerlukan pengujian pada kondisi tersebut.
+
+**126/201 kontrol standar (62,7%)** kini memiliki padanan setidaknya sebagian. Media menambahkan enam kontrol lirik serta pilihan untuk menampilkan judul dan artis, baris lirik, atau keduanya saat notch tertutup. Home menampilkan lirik LRCLIB dengan penyorotan berdasarkan posisi media atau gulir untuk lirik tanpa waktu. Lookup diaktifkan sendiri oleh pengguna dan mengirim judul, artis, album, serta durasi yang tersedia. Lebar dinamis, romanisasi, terjemahan dan karaoke per kata masih perlu dibuat.

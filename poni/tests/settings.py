@@ -12,6 +12,7 @@ from playwright.sync_api import expect, sync_playwright
 FIXTURE = """
 (() => {
   const defaults = {
+    lyrics_enabled:false, home_lyrics:false, closed_song:'off', lyrics_layout:'under', lyrics_second:'none', lyrics_size:'normal', lyrics_bold:true, lyrics_art_bg:0,
     notification_history:true, notification_days:3, notification_max:200,
     user_name:'', closed_display:{mode:'time',size:'normal',bold:false,left:'none',right:'none'},
     weather_enabled:true, weather_unit:'metric',
@@ -270,6 +271,13 @@ FIXTURE = """
       if (command === 'move_panel') { sessionStorage.setItem('test-panel-move', JSON.stringify(args)); return; }
       if (command === 'health_state') return {today:{water:2, breaks:1, mindful:1}, last_break_ms:null, streak:1};
       if (command === 'current_media') return JSON.parse(localStorage.getItem('test-current-media') || 'null');
+      if (command === 'lookup_lyrics') {
+        const tracks = JSON.parse(localStorage.getItem('test-lyrics-lookups') || '[]');
+        tracks.push(args.track);
+        localStorage.setItem('test-lyrics-lookups', JSON.stringify(tracks));
+        if (args.track.title === 'Unavailable') throw new Error('LRCLIB is unavailable');
+        return {instrumental:false, plain:null, lines:[[0,'First <line>'], [7000,'Second line'], [18000,'Last line']]};
+      }
       if (command === 'media_control') { localStorage.setItem('test-media-control', args.action); return; }
       if (command === 'system_snapshot') return {cpu_percent:32.5, memory_used:3000, memory_total:8000,
         ...JSON.parse(localStorage.getItem('test-system-snapshot-extras') || '{}')};
@@ -891,6 +899,65 @@ def test_keyboard_hud(page):
     popup.close()
 
 
+def test_lyrics_settings(page):
+    page.evaluate("""() => {
+      const cover = document.createElement('canvas');
+      cover.width = cover.height = 2;
+      localStorage.setItem('test-current-media', JSON.stringify({
+        title:'Fixture track', artist:'Fixture artist', album:'Fixture album', position_ms:8000,
+        duration_ms:30000, track_id:'fixture', playing:true,
+        artwork:{jpeg:cover.toDataURL('image/jpeg').split(',')[1], accent:'#cd2d1e'}
+      }));
+    }""")
+    page.evaluate('window.testShortcut()')
+    popup, settings = open_settings(page)
+    settings.get_by_role('button', name='Media', exact=True).click()
+    expect(settings.locator('#settings-media-lyrics')).not_to_be_checked()
+    settings.locator('#settings-media-lyrics').check()
+    expect(settings.get_by_role('status')).to_have_text('Saved')
+    page.evaluate('if (open.hidden) window.testShortcut()')
+    expect(page.locator('#home-lyrics-toggle')).to_be_visible()
+    assert page.evaluate("localStorage.getItem('test-lyrics-lookups')") is None
+    page.locator('#home-lyrics-toggle').click()
+    home = page.locator('#home-lyrics')
+    expect(page.locator('#home-lyrics-toggle')).to_have_attribute('aria-expanded', 'true')
+    assert page.evaluate("JSON.parse(localStorage.getItem('test-settings')).home_lyrics") is True
+    expect(home.get_by_text('Synced lyrics')).to_be_visible()
+    expect(home.get_by_text('First <line>', exact=True)).to_be_visible()
+    expect(home.locator('[aria-current="true"]')).to_have_text('Second line')
+    assert page.evaluate("JSON.parse(localStorage.getItem('test-lyrics-lookups'))") == [
+        {'title':'Fixture track', 'artist':'Fixture artist', 'album':'Fixture album', 'durationMs':30000}
+    ]
+    page.evaluate("""() => { mediaSnapshot.position_ms = 18000; mediaSampleAt = Date.now(); renderLyrics(); }""")
+    expect(home.locator('[aria-current="true"]')).to_have_text('Last line')
+    page.evaluate("""() => { mediaSnapshot.position_ms = 8000; mediaSampleAt = Date.now(); renderLyrics(); }""")
+    settings.locator('#settings-closed-song').select_option('both')
+    page.evaluate('if (!open.hidden) window.testShortcut()')
+    expect(page.locator('#closed-song')).to_contain_text('Fixture track — Fixture artist')
+    expect(page.locator('#closed-song')).to_contain_text('Second line')
+    settings.locator('#settings-lyrics-layout').select_option('inline')
+    settings.locator('#settings-lyrics-second').select_option('next')
+    settings.locator('#settings-lyrics-size').select_option('large')
+    settings.locator('#settings-lyrics-bold').uncheck()
+    expect(page.locator('#closed-lyric')).to_contain_text('Second line')
+    expect(page.locator('#closed-lyric small')).to_have_text('Last line')
+    expect(page.locator('#closed-lyric')).to_have_css('font-size', '14px')
+    expect(page.locator('#closed-song small')).to_be_hidden()
+    settings.locator('#settings-lyrics-art-bg').press('End')
+    expect(page.locator('#closed-lyric img')).to_be_visible()
+    expect(page.locator('#closed-lyric img')).to_have_css('opacity', '0.55')
+    page.evaluate("""async () => {
+      const next = {...mediaSnapshot, title:'Unavailable', track_id:'unavailable'};
+      localStorage.setItem('test-current-media', JSON.stringify(next));
+      await refreshMedia();
+    }""")
+    expect(page.locator('#closed-lyric')).to_be_hidden()
+    page.evaluate('if (open.hidden) window.testShortcut()')
+    expect(home.get_by_text('LRCLIB is unavailable', exact=False)).to_be_visible()
+    assert page.evaluate("JSON.parse(localStorage.getItem('test-lyrics-lookups')).length") == 2
+    popup.close()
+
+
 def test_notification_settings(page):
     page.evaluate("""localStorage.setItem('test-notification-history', JSON.stringify([
       {id:'1', source:'timer', title:'One', body:'', created_at_ms:Date.now(), read:false},
@@ -1056,7 +1123,7 @@ def main():
                 options = {'executable_path': executable} if executable else {}
                 browser = playwright.chromium.launch(headless=True,
                     args=['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader'], **options)
-                for scenario in [test_settings, test_closed_poni, test_weather_settings, test_keyboard_hud, test_notification_settings, test_buddy]:
+                for scenario in [test_settings, test_closed_poni, test_weather_settings, test_keyboard_hud, test_lyrics_settings, test_notification_settings, test_buddy]:
                     context = browser.new_context(viewport={'width': 900, 'height': 600}, locale='en-US', timezone_id='UTC')
                     context.set_default_timeout(7000)
                     errors = []

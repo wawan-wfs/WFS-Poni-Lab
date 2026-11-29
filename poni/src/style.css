@@ -238,3 +238,23 @@ textarea { resize: vertical; min-height: 55px; }
 .task-language-preview button { border: 1px solid #3b5876; border-radius: 5px; background: #182532; padding: 3px 6px; }
 .task-note { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding-block: 4px; }
 .task-note button, .task-note select { max-width: 240px; color: #eee; background: #242428; border: 1px solid #444; border-radius: 5px; padding: 3px 6px; font-size: 12px; }
+
+#page-home:has(#home-lyrics:not([hidden])) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+#page-home:has(#home-lyrics:not([hidden])) :is(#home-calendar, #mirror) { display: none; }
+.home-lyrics { min-width: 0; max-height: 114px; display: flex; flex-direction: column; gap: 5px; }
+.home-lyrics small { color: #a7a7af; font-size: 11px; }
+.home-lyrics div { position: relative; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; }
+.home-lyrics p { margin: 0 0 3px; color: #aaaab3; min-height: 1em; }
+.home-lyrics p[aria-current] { color: #fff; font-weight: 700; }
+#closed-lyric { position: absolute; inset: 2px 8px; display: grid; place-content: center stretch; z-index: 1; background: #000; pointer-events: none; overflow: hidden; border-radius: inherit; }
+#closed-lyric img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; filter: blur(5px); }
+#closed-lyric :is(span, small) { position: relative; z-index: 1; }
+.closed:has(#closed-lyric:not([hidden])) :is(.closed-clock, .notch-live, .closed-slot, #closed-greeting) { visibility: hidden; }
+.closed-lyrics { font-size: 12px; line-height: 1.15; }
+.closed-lyrics[data-size="small"] { font-size: 10px; }
+.closed-lyrics[data-size="large"] { font-size: 14px; }
+.closed-lyrics.bold { font-weight: 700; }
+#closed-lyric :is(span, small), .closed-song :is(span, small) { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#closed-lyric small { color: #afafb7; font-size: 9px; font-weight: 400; }
+.closed-song { flex-direction: column; gap: 1px; justify-content: center; text-align: center; }
+.closed-song :is(span, small) { width: 100%; flex: none; color: #d5e7ff; }

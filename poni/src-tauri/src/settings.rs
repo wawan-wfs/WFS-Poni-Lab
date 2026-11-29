@@ -289,9 +289,53 @@ impl Animations {
     }
 }
 
+#[derive(Clone, Copy, Default, Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+enum ClosedSong {
+    #[default]
+    Off,
+    Lyric,
+    Song,
+    Both,
+}
+
+#[derive(Clone, Copy, Default, Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+enum LyricLayout {
+    #[default]
+    Under,
+    Inline,
+}
+
+#[derive(Clone, Copy, Default, Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+enum LyricSecond {
+    #[default]
+    None,
+    Next,
+    Time,
+}
+
+#[derive(Clone, Copy, Default, Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+enum LyricSize {
+    Small,
+    #[default]
+    Normal,
+    Large,
+}
+
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(default)]
 pub(super) struct PoniSettings {
+    lyrics_enabled: bool,
+    home_lyrics: bool,
+    closed_song: ClosedSong,
+    lyrics_layout: LyricLayout,
+    lyrics_second: LyricSecond,
+    lyrics_size: LyricSize,
+    lyrics_bold: bool,
+    lyrics_art_bg: u8,
     pub(super) notification_history: bool,
     pub(super) notification_days: u16,
     pub(super) notification_max: u16,
@@ -344,6 +388,14 @@ pub(super) struct PoniSettings {
 impl Default for PoniSettings {
     fn default() -> Self {
         Self {
+            lyrics_enabled: false,
+            home_lyrics: false,
+            closed_song: ClosedSong::default(),
+            lyrics_layout: LyricLayout::default(),
+            lyrics_second: LyricSecond::default(),
+            lyrics_size: LyricSize::default(),
+            lyrics_bold: true,
+            lyrics_art_bg: 0,
             notification_history: true,
             notification_days: 3,
             notification_max: 200,
@@ -397,6 +449,14 @@ impl Default for PoniSettings {
 #[derive(Default, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub(super) struct SettingsPatch {
+    lyrics_enabled: Option<bool>,
+    home_lyrics: Option<bool>,
+    closed_song: Option<ClosedSong>,
+    lyrics_layout: Option<LyricLayout>,
+    lyrics_second: Option<LyricSecond>,
+    lyrics_size: Option<LyricSize>,
+    lyrics_bold: Option<bool>,
+    lyrics_art_bg: Option<u8>,
     notification_history: Option<bool>,
     notification_days: Option<u16>,
     notification_max: Option<u16>,
@@ -459,6 +519,7 @@ fn valid_module_list(ids: &[String]) -> bool {
 
 impl PoniSettings {
     fn normalize(&mut self) {
+        self.lyrics_art_bg = self.lyrics_art_bg.min(100);
         self.notification_days = self.notification_days.clamp(1, 90);
         self.notification_max = self.notification_max.clamp(20, 1000);
         self.hover_delay = self.hover_delay.min(800);
@@ -505,6 +566,20 @@ impl PoniSettings {
     }
 
     fn apply(&mut self, patch: SettingsPatch) -> Result<(), String> {
+        if patch
+            .lyrics_art_bg
+            .is_some_and(|value| value > 100 || value % 5 != 0)
+        {
+            return Err("Choose an album art opacity from 0 to 100 in steps of 5".into());
+        }
+        self.lyrics_enabled = patch.lyrics_enabled.unwrap_or(self.lyrics_enabled);
+        self.home_lyrics = patch.home_lyrics.unwrap_or(self.home_lyrics);
+        self.closed_song = patch.closed_song.unwrap_or(self.closed_song);
+        self.lyrics_layout = patch.lyrics_layout.unwrap_or(self.lyrics_layout);
+        self.lyrics_second = patch.lyrics_second.unwrap_or(self.lyrics_second);
+        self.lyrics_size = patch.lyrics_size.unwrap_or(self.lyrics_size);
+        self.lyrics_bold = patch.lyrics_bold.unwrap_or(self.lyrics_bold);
+        self.lyrics_art_bg = patch.lyrics_art_bg.unwrap_or(self.lyrics_art_bg);
         self.notification_history = patch
             .notification_history
             .unwrap_or(self.notification_history);

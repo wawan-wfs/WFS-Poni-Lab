@@ -27,6 +27,7 @@ const closedArtwork = document.querySelector('#closed-media-artwork');
 const homeArtwork = document.querySelector('#media-artwork');
 const artworkFallback = document.querySelector('#media-artwork-fallback');
 const musicPeek = document.querySelector('#music-peek');
+const closedSong = document.querySelector('#closed-song');
 let liveIndex = 0;
 let currentLive = null;
 let mediaSnapshot;
@@ -104,6 +105,7 @@ let preferences = {
   user_name: '', closed_display: closedDisplay.defaults,
   clock_format: 'region', clock_with_activities: true, header_clock: true, open_on_hover: true,
   media_enabled: true, music_progress: true, color_glow: true,
+  lyrics_enabled:false, home_lyrics:false, closed_song:'off', lyrics_layout:'under', lyrics_second:'none', lyrics_size:'normal', lyrics_bold:true, lyrics_art_bg:0,
   weather_enabled: true, weather_unit: 'metric',
   keyboard: { enabled:true, lock_keys:true, input_language:true, caps_mark:false, language_mark:false },
   buddy: { enabled:false },
@@ -173,7 +175,7 @@ function updatePanelSize(isOpen, focus = false) {
   const tall = isOpen && isTallPage(activePage);
   open.classList.toggle('tall', tall);
   const seq = ++panelSequence;
-  const taskAlert = !isOpen && (otherClosedAlerts() || !musicPeek.hidden);
+  const taskAlert = !isOpen && (otherClosedAlerts() || !musicPeek.hidden || !closedSong.hidden);
   const briefReveal = !isOpen && keyboardReveal;
   panelReady.then(() => invoke('set_panel_open', { session: panelSession, open: isOpen, tall, focus, seq, taskAlert, briefReveal, tucked: notchTucked, contentWidth: closedWidth }))
     .catch(error => { status.textContent = String(error); });
@@ -258,7 +260,7 @@ function applyPreferences(value) {
     systemPeek = null;
   }
   if (!preferences.media_enabled || !preferences.live.enabled || !preferences.live.sneak_peek) dismissMusicPeek();
-  if (preferences.live.music || preferences.live.hover_media_controls) void refreshMedia();
+  if (preferences.live.music || preferences.live.hover_media_controls || preferences.closed_song !== 'off') void refreshMedia();
   if (activePage === 'tasks') renderTasks();
   updateClock();
   refreshWeekLayout();
@@ -560,7 +562,8 @@ async function refreshMedia(periodic = false) {
   const now = Date.now();
   if (periodic && surface.classList.contains('power-saving') && now - lastMediaCheck < 15000) return;
   if (mediaPending || !preferences.media_enabled || (!preferences.panel.enabled && !preferences.buddy?.enabled) ||
-      (open.hidden && !preferences.buddy?.enabled && (!live.enabled || !(live.music || live.sneak_peek || live.hover_media_controls)))) return;
+      (open.hidden && preferences.closed_song === 'off' && !preferences.buddy?.enabled &&
+        (!live.enabled || !(live.music || live.sneak_peek || live.hover_media_controls)))) return;
   mediaPending = true;
   lastMediaCheck = now;
   try {
@@ -590,6 +593,36 @@ async function refreshMedia(periodic = false) {
   } finally { mediaPending = false; }
 }
 setInterval(() => void refreshMedia(true), 5000);
+
+function mediaPosition(now = Date.now()) {
+  if (mediaSnapshot?.position_ms == null) return null;
+  const elapsed = mediaSnapshot.playing ? Math.max(0, now - mediaSampleAt) * (mediaSnapshot.playback_rate || 1) : 0;
+  return Math.min(mediaSnapshot.duration_ms || Infinity, mediaSnapshot.position_ms + elapsed);
+}
+
+function renderLyrics() {
+  const available = preferences.panel.enabled && open.hidden && !notchTucked && !otherClosedAlerts() &&
+    musicPeek.hidden && !closed.classList.contains('battery-alert') && !currentLive?.keyboard &&
+    (!currentLive || currentLive.tab === 'home');
+  const homeVisible = !open.hidden && activePage === 'home';
+  if (window.poniLyrics.update(preferences, mediaSnapshot, mediaPosition(), closed.querySelector('time').textContent, available, homeVisible, artworkUrl)
+      && open.hidden) updatePanelSize(false);
+}
+
+window.poniLyrics.onChange = renderLyrics;
+window.poniLyrics.onToggle = async () => {
+  try {
+    const saved = await invoke('set_poni_settings', {
+      patch: {lyrics_enabled:true, home_lyrics:!preferences.lyrics_enabled || !preferences.home_lyrics},
+    });
+    applyPreferences(saved);
+  } catch (error) {
+    status.textContent = String(error);
+  }
+};
+setInterval(() => {
+  if (preferences.lyrics_enabled || preferences.closed_song !== 'off') renderLyrics();
+}, 250);
 
 function publishBuddyMusic() {
   const playing = !!(preferences.buddy?.enabled && preferences.media_enabled && mediaSnapshot?.playing);
@@ -1021,7 +1054,7 @@ function renderLiveActivities(now = Date.now(), advance = false) {
   if (settings.enabled && open.hidden) {
     if (preferences.media_enabled && settings.music && mediaSnapshot?.playing) {
       const total = mediaSnapshot.duration_ms;
-      const elapsed = Math.max(0, (mediaSnapshot.position_ms || 0) + now - mediaSampleAt);
+      const elapsed = mediaPosition(now) ?? 0;
       candidates.push({tab:'home', title:mediaSnapshot.title || 'Music',
         time:total > 0 ? liveCountdown(Math.min(elapsed, total)) : '♫',
         played: total > 0 ? playbackFraction(elapsed, total) : null});
@@ -1094,6 +1127,7 @@ function renderLiveActivities(now = Date.now(), advance = false) {
   }
   if (currentLive || otherClosedAlerts() || closed.classList.contains('battery-alert')) dismissGreeting();
   renderClosedDisplay(new Date(now));
+  renderLyrics();
 }
 function renderCalendar() {
   const today = new Date(calendarToday);

@@ -173,6 +173,13 @@
     ['media', 'Music controls', 'media playback spotify musik', 'media-enabled'],
     ['media', 'Progress bar in the closed Poni', 'song progress elapsed lagu pemutaran', 'media-progress'],
     ['media', 'Color glow from album art', 'artwork cover color glow sampul cahaya', 'media-color-glow'],
+    ['media', 'Lyrics', 'synced lyrics line song music lirik lagu', 'media-lyrics'],
+    ['media', 'Under the closed Poni', 'lyrics track title artist lirik judul lagu', 'closed-song'],
+    ['media', 'Where the current line shows', 'lyric layout inside under lirik', 'lyrics-layout'],
+    ['media', 'Second line inside', 'next lyric line time baris berikutnya', 'lyrics-second'],
+    ['media', 'Lyrics text size', 'lyric text small large ukuran lirik', 'lyrics-size'],
+    ['media', 'Bold lyrics', 'lyric text weight tebal lirik', 'lyrics-bold'],
+    ['media', 'Album art behind the lyrics', 'lyrics art background sampul lirik', 'lyrics-art-bg'],
     ['shelf', 'Shelf tab', 'shelf files folders show tab rak file', 'shelf-enabled'],
     ['shelf', 'Drop actions', 'drop file tiles zip extract copy seret', 'shelf-drop-enabled'],
     ['shelf', 'Shrink PDFs, images and videos', 'compress PDF photo video sharpest medium smallest kompres foto', 'shelf-quality'],
@@ -984,6 +991,20 @@
       'music_progress', undefined, !settings.media_enabled);
     toggle(section, 'media-color-glow', 'Color glow from album art', 'Use a color from the artwork provided by Windows.',
       'color_glow', undefined, !settings.media_enabled);
+    const lyrics = group(content, 'Lyrics');
+    toggle(lyrics, 'media-lyrics', 'Lyrics', 'Look up the title, artist, album and length on LRCLIB.', 'lyrics_enabled');
+    select(lyrics, 'closed-song', 'Under the closed Poni', null, 'closed_song',
+      [['off','Nothing'], ['lyric','Lyric line'], ['song','Song and artist'], ['both','Both']]);
+    const inline = settings.lyrics_layout === 'inline';
+    select(lyrics, 'lyrics-layout', 'Where the current line shows', null, 'lyrics_layout',
+      [['under','Under the closed Poni'], ['inline','Inside the closed Poni']], !settings.lyrics_enabled);
+    select(lyrics, 'lyrics-second', 'Second line inside', null, 'lyrics_second',
+      [['none','Nothing'], ['next','The next line'], ['time','The time']], !settings.lyrics_enabled || !inline);
+    select(lyrics, 'lyrics-size', 'Lyrics text size', null, 'lyrics_size',
+      [['small','Small'], ['normal','Normal'], ['large','Large']], !settings.lyrics_enabled);
+    toggle(lyrics, 'lyrics-bold', 'Bold lyrics', null, 'lyrics_bold', undefined, !settings.lyrics_enabled);
+    range(lyrics, 'lyrics-art-bg', 'Album art behind the lyrics', 'lyrics_art_bg',
+      {max:100, step:5, unit:'%', disabled:!settings.lyrics_enabled || !inline});
   }
 
   function battery(content) {

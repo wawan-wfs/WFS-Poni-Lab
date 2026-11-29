@@ -56,6 +56,7 @@
   <script src="drop-catalog.js" defer></script>
   <script src="shelf.js" defer></script>
   <script src="animations.js" defer></script>
+  <script src="lyrics.js" defer></script>
   <script src="closed-display.js" defer></script>
   <script src="app.js" defer></script>
 </head>
@@ -69,6 +70,7 @@
       <span id="battery-activity" role="status" hidden></span>
       <span id="closed-greeting" role="status" hidden><span id="greeting-symbol" aria-hidden="true"></span><span id="greeting-text"></span><small id="greeting-day"></small></span>
       <span id="notch-live" class="notch-live" hidden><img id="closed-media-artwork" alt="" hidden><span id="notch-live-title"></span><b id="notch-live-time"></b></span>
+      <span id="closed-lyric" class="closed-lyrics" hidden><span></span><small></small><img alt="" hidden></span>
       <span id="closed-music-progress" aria-hidden="true" hidden></span>
       <span class="closed-slot" id="closed-slot-right" hidden><span class="closed-slot-value"></span><span class="battery-indicator" role="img" hidden><span class="battery-percent"></span><i class="battery-icon"></i></span></span>
     </button>
@@ -78,6 +80,7 @@
       <button type="button" data-media="next" aria-label="Next track">⏭</button>
     </div>
     <div id="music-peek" class="todo-reminder music-peek" role="status" hidden><span></span></div>
+    <div id="closed-song" class="todo-reminder closed-song" hidden><span></span><small class="closed-lyrics"></small></div>
     <div id="todo-reminder" class="todo-reminder" aria-label="Due task" hidden>
       <span id="todo-reminder-text" role="status"></span>
       <button type="button" id="todo-reminder-complete">Done</button>
@@ -144,8 +147,9 @@
       <main>
         <div id="file-drop-actions" hidden></div>
         <section id="page-home" class="page home">
-          <div class="media"><div class="album" aria-hidden="true"><span id="media-artwork-fallback">♫</span><img id="media-artwork" alt="" hidden></div><div class="media-info"><strong id="media-title">Nothing playing</strong><p id="media-artist">Play something in a media player</p><div class="media-progress" aria-hidden="true"><div id="media-progress-fill"></div></div><div class="media-controls"><button type="button" data-media="previous" aria-label="Previous track">◀◀</button><button type="button" data-media="toggle" aria-label="Play or pause">▶</button><button type="button" data-media="next" aria-label="Next track">▶▶</button></div></div></div>
+          <div class="media"><div class="album" aria-hidden="true"><span id="media-artwork-fallback">♫</span><img id="media-artwork" alt="" hidden></div><div class="media-info"><strong id="media-title">Nothing playing</strong><p id="media-artist">Play something in a media player</p><div class="media-progress" aria-hidden="true"><div id="media-progress-fill"></div></div><div class="media-controls"><button type="button" data-media="previous" aria-label="Previous track">◀◀</button><button type="button" data-media="toggle" aria-label="Play or pause">▶</button><button type="button" data-media="next" aria-label="Next track">▶▶</button><button type="button" id="home-lyrics-toggle" aria-controls="home-lyrics" aria-expanded="false" title="Lyrics" aria-label="Lyrics" hidden>❝</button></div></div></div>
           <div class="calendar" id="home-calendar"><strong id="month"></strong><div id="week" class="week" aria-label="Next seven days"></div><div id="home-events" class="calendar-empty"></div></div>
+          <div id="home-lyrics" class="home-lyrics" aria-label="Lyrics" hidden><small></small><div tabindex="0"></div></div>
           <div id="mirror"></div>
         </section>
         <section id="page-tasks" class="page" hidden>
