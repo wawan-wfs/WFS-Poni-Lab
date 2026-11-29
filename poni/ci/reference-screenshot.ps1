@@ -152,6 +152,7 @@ public static class PoniPointer {
                         'notch-position' = 'gap from the top edge'
                         'notch-app-gap' = 'Different gap for these apps'
                         'hud-keyboard' = 'HUD keyboard layout'
+                        'buddy' = 'Where it hangs'
                         'closed-clock' = 'Clock size'
                         'bluetooth' = 'Low battery alert at'
                         screentime = 'Track screen time'

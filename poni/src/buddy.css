@@ -1,0 +1,13 @@
+:root { color-scheme: dark; font-family: 'Segoe UI', sans-serif; }
+html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: transparent; user-select: none; }
+[hidden] { display: none !important; }
+#buddy-scene { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+#buddy-hit { position: absolute; inset: 14% 15% 6%; border: 0; padding: 0; touch-action: none; color: inherit; background: transparent; cursor: pointer; }
+#buddy-hit[data-free="true"] { cursor: grab; }
+#buddy-hit[data-free="true"]:active { cursor: grabbing; }
+#buddy-sleep, #buddy-heart { position: absolute; pointer-events: none; font-weight: 800; text-shadow: 0 1px 4px #191024; }
+#buddy-sleep { top: 5%; left: 70%; color: #dac1ff; font-size: 13px; }
+#buddy-sleep span { display: inline-block; transform: translateY(-3px); font-size: 10px; }
+#buddy-heart { top: 10%; left: 40%; color: #ff78a0; font-size: 16px; animation: buddy-heart .8s ease-out both; }
+@keyframes buddy-heart { from { transform: translateY(9px) scale(.6); opacity: 0; } 40% { opacity: 1; } to { transform: translateY(-4px); opacity: .85; } }
+#buddy-error { position: absolute; inset: 8%; font-size: 10px; color: #f5e9ef; }

@@ -14,6 +14,7 @@ mod battery;
 mod bedtime;
 mod bluetooth;
 mod bookmarks;
+mod buddy;
 mod calendar_reminders;
 mod chat;
 mod clipboard;
@@ -1250,7 +1251,10 @@ fn sync_panel(app: &tauri::AppHandle) {
         return;
     };
     let store = app.state::<Mutex<Store>>();
-    let Ok(preferences) = store.lock().map(|store| store.data.settings.panel.clone()) else {
+    let Ok((preferences, buddy)) = store
+        .lock()
+        .map(|store| (store.data.settings.panel.clone(), store.data.settings.buddy))
+    else {
         return;
     };
     let sequence = app.state::<Mutex<WindowSequence>>();
@@ -1258,6 +1262,7 @@ fn sync_panel(app: &tauri::AppHandle) {
         return;
     };
     let _ = apply_panel_preferences(&window, &mut state, &preferences);
+    buddy::synchronize(app, &window, &state.presentation, buddy);
 }
 
 fn shortcut_toggle(app: &tauri::AppHandle, force: bool) {
@@ -1586,6 +1591,7 @@ fn main() {
                 last_cpu_sample: std::time::Instant::now(),
                 extra: system_metrics::Metrics::default(),
             }));
+            app.manage(Mutex::new(buddy::Runtime::default()));
             app.manage(Mutex::new(sequence));
             app.manage(shortcuts::Registered::install(
                 app.handle(),
@@ -1644,6 +1650,10 @@ fn main() {
             panel::panel_displays,
             window_apps::panel_open_apps,
             keyboard::keyboard_indicators,
+            buddy::buddy_frame,
+            buddy::buddy_music,
+            buddy::drag_buddy,
+            buddy::buddy_open_chat,
             move_panel,
             shelf::shelf_items,
             shelf::shelf_add,

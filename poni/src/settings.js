@@ -16,6 +16,7 @@
       { id: 'general', title: 'General', icon: '⚙', color: 'grey' },
       { id: 'modules', title: 'Modules', icon: '▦', color: 'indigo' },
       { id: 'live', title: 'Live Activities', icon: '↗', color: 'red' },
+      { id: 'buddy', title: 'Buddy', icon: '♢', color: 'orange' },
       { id: 'animations', title: 'Animations', icon: '✧', color: 'purple' },
     ] },
     { group: 'Features', pages: [
@@ -46,8 +47,6 @@
       { id: 'battery', title: 'Battery', icon: '▣', color: 'green' },
       { id: 'dock', title: 'Dock', icon: '▭', color: 'blue',
         hint: 'Dock settings will be available when the Dock is implemented.' },
-      { id: 'buddy', title: 'Buddy', icon: '♢', color: 'orange',
-        hint: 'Buddy settings will be available when the Buddy is implemented.' },
       { id: 'shelf', title: 'Drop Actions & Shelf', icon: '↧', color: 'orange', link: 'shelf' },
     ] },
     { group: 'Integrations', pages: [
@@ -124,6 +123,16 @@
     ['hud', 'Keyboard language', 'layout input change bahasa keyboard', 'hud-keyboard-language'],
     ['hud', 'Keep a mark while Caps Lock is on', 'closed notch caps lock mark', 'hud-caps-mark'],
     ['hud', 'Show the keyboard language in the closed Poni', 'layout language notch code', 'hud-language-mark'],
+    ['buddy', 'Show the buddy', '3d cat dog owl karakter kucing anjing burung hantu', 'buddy-enabled'],
+    ['buddy', 'Character', 'buddy cat dog owl karakter kucing', 'buddy-character'],
+    ['buddy', 'Fur or feathers', 'buddy colors palette bulu warna', 'buddy-palette'],
+    ['buddy', 'Where it hangs', 'buddy placement position free drag posisi', 'buddy-side'],
+    ['buddy', 'Buddy size', 'buddy size scale ukuran', 'buddy-size'],
+    ['buddy', 'Buddy opacity', 'buddy transparency opasitas', 'buddy-opacity'],
+    ['buddy', 'Doze off when the mouse and keyboard are idle', 'buddy sleep idle tidur diam', 'buddy-sleep'],
+    ['buddy', 'Hide while Poni is open', 'buddy hide open sembunyi', 'buddy-hide-open'],
+    ['buddy', 'Hide with Poni when it auto-hides', 'buddy collapse handle', 'buddy-auto-hide'],
+    ['buddy', 'Chat with the buddy', 'buddy AI chat conversation', 'buddy-chat'],
     ['general', 'Show Poni in screenshots & recordings', 'share capture protection privacy rekaman', 'show-in-screenshots'],
     ['general', 'Width', 'closed notch width lebar tertutup', 'notch-width'],
     ['general', 'Height', 'closed notch height tinggi tertutup', 'notch-height'],
@@ -256,7 +265,7 @@
           window.poniFocusPlayback.previewSettings(timer);
         }
       } else {
-        const update = ['panel', 'todo', 'health', 'battery', 'live', 'shelf', 'animations', 'hourly', 'bluetooth', 'keyboard', 'closed_display'].includes(source) ? { [source]: patch } : patch;
+        const update = ['panel', 'todo', 'health', 'battery', 'live', 'shelf', 'animations', 'hourly', 'bluetooth', 'keyboard', 'buddy', 'closed_display'].includes(source) ? { [source]: patch } : patch;
         settings = await window.__TAURI__.core.invoke('set_poni_settings', { patch: update });
         broadcast();
       }
@@ -304,6 +313,8 @@
     if (source === 'closed_display') return { ...window.poniClosedDisplay.defaults, ...settings.closed_display };
     if (source === 'bluetooth') return { enabled: true, low_threshold: 20, ...settings.bluetooth };
     if (source === 'keyboard') return { enabled:true, lock_keys:true, input_language:true, caps_mark:false, language_mark:false, ...settings.keyboard };
+    if (source === 'buddy') return {enabled:false, character:'cat', palette:'ginger', side:'right', size:76,
+      opacity:100, sleep:true, hide_open:false, auto_hide:true, chat:true, ...settings.buddy};
     if (['panel', 'todo', 'health', 'battery', 'live', 'shelf', 'animations', 'hourly'].includes(source)) return settings[source];
     if (source === 'shortcuts') return settings.shortcuts || { toggle: 'Alt+N', snooze: '', minutes: 30 };
     if (source === 'startup') return { launch_at_login: launchAtLogin };
@@ -820,6 +831,31 @@
       'Show a language code on the right when more than one layout is installed.', 'language_mark', 'keyboard');
   }
 
+  function buddyControls(content) {
+    const controls = group(content);
+    const palettes = {
+      cat: ['Ginger tabby', 'Black', 'White', 'Gray tabby', 'Calico'],
+      dog: ['Golden', 'Black and tan', 'White', 'Gray', 'Spotted (three colors)'],
+      owl: ['Tawny brown', 'Dark', 'Snowy owl', 'Gray', 'Barn owl'],
+    };
+    const config = values('buddy');
+    const colors = palettes[config.character];
+    toggle(controls, 'buddy-enabled', 'Show the buddy', null, 'enabled', 'buddy');
+    select(controls, 'buddy-character', 'Character', null, 'character',
+      [['cat', 'Poni’s 3D cat'], ['dog', 'Poni’s 3D dog'], ['owl', 'Poni’s 3D owl']], false, 'buddy');
+    select(controls, 'buddy-palette', config.character === 'owl' ? 'Feathers' : 'Fur', null, 'palette',
+      ['ginger', 'black', 'white', 'gray', 'calico'].map((key, index) => [key, colors[index]]), false, 'buddy');
+    select(controls, 'buddy-side', 'Where it hangs', 'Choose a side of Poni or set Buddy free to drag it anywhere.', 'side',
+      [['right', 'Right side of Poni'], ['center', 'Middle'], ['left', 'Left side of Poni'], ['free', 'Free']], false, 'buddy');
+    range(controls, 'buddy-size', 'Size', 'size', {min:50, max:120, step:2, unit:'px', spokenUnit:'pixels', source:'buddy'});
+    range(controls, 'buddy-opacity', 'Opacity', 'opacity', {min:20, max:100, step:5, unit:'%', spokenUnit:'percent', source:'buddy'});
+    toggle(controls, 'buddy-sleep', 'Doze off when the mouse and keyboard are idle', 'After 45 seconds.', 'sleep', 'buddy');
+    toggle(controls, 'buddy-hide-open', 'Hide while Poni is open', null, 'hide_open', 'buddy');
+    toggle(controls, 'buddy-auto-hide', 'Hide with Poni when it auto-hides',
+      'While Buddy hangs from the notch.', 'auto_hide', 'buddy', config.side === 'free');
+    toggle(controls, 'buddy-chat', 'Chat with the buddy', 'Click Buddy to open the AI Chat tab.', 'chat', 'buddy');
+  }
+
   function shelf(content) {
     const actions = group(content);
     toggle(actions, 'shelf-drop-enabled', 'Drop actions', null, 'drop_enabled', 'shelf');
@@ -1280,6 +1316,7 @@
         else if (active === 'bluetooth') bluetooth(controls);
         else if (active === 'weather') weather(controls);
         else if (active === 'hud') keyboardHud(controls);
+        else if (active === 'buddy') buddyControls(controls);
         else if (active === 'pomodoro' && pomo) pomodoroControls(controls);
         else feature(controls, current);
       }

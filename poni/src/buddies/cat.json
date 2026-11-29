@@ -1,0 +1,105 @@
+{
+  "format": 1,
+  "id": "cat",
+  "name": "Cat",
+  "author": "Poni",
+  "version": "1.0.0",
+  "licence": "Part of Poni",
+  "voice": "cat",
+  "rig": { "y": -0.22, "turn": 0.7, "gain": 1.1, "tilt": 0, "ears": { "rest": -0.42, "twitch": -0.35, "pet": -0.15, "joy": 0.18, "sad": -0.45, "flop": false }, "hit": [0.18, 0.22, 0.82, 0.92] },
+  "palettes": {
+    "ginger": { "name": "Ginger tabby", "colors": { "fur": "#f4a142", "stripe": "#c9701c", "muzzle": "#fff1dc", "iris": "#7cc242", "ear": "#ffb3b8", "whisker": "#5a3a1a", "line": "#9a5718" } },
+    "black": { "name": "Black", "colors": { "fur": "#26262e", "muzzle": "#34343e", "iris": "#f6c431", "ear": "#d98c9a", "whisker": "#dddddd", "line": "#101014" } },
+    "white": { "name": "White", "colors": { "fur": "#f7f7fa", "muzzle": "#ffffff", "iris": "#58b6ff", "ear": "#ffb6c1", "whisker": "#9a9aa2", "line": "#c4c7d0" } },
+    "gray": { "name": "Gray tabby", "colors": { "fur": "#9aa1aa", "stripe": "#6c727b", "muzzle": "#eceef0", "iris": "#f0b429", "ear": "#f0a6b3", "whisker": "#3c3c44", "line": "#5a6068" } },
+    "calico": { "name": "Calico", "colors": { "fur": "#faf5ee", "muzzle": "#ffffff", "iris": "#8bc34a", "ear": "#ffb3b8", "whisker": "#6b5a4a", "patchA": "#f19a3e", "patchB": "#2e2a28", "line": "#cbc1b4" } }
+  },
+  "default": "ginger",
+  "parts": [
+    { "name": "head", "shape": "sphere", "args": [1, 48, 32], "color": "fur", "scale": [1.12, 0.95, 0.98], "outline": true },
+    { "name": "cheek", "shape": "sphere", "args": [1, 48, 32], "color": "fur", "pos": [-0.55, -0.34, 0.36], "scale": [0.52, 0.42, 0.46], "mirror": true },
+    { "name": "muzzle", "shape": "sphere", "args": [1, 48, 32], "color": "muzzle", "pos": [0, -0.33, 0.74], "scale": [0.46, 0.3, 0.3] },
+    { "name": "stripe", "shape": "capsule", "args": [0.045, 0.3, 4, 8], "color": "stripe", "if": "stripe", "pos": [-0.2, 0.62, 0.66], "scale": [1, 1, 0.5], "rot": [-0.75, 0, 0.18], "mirror": true },
+    { "name": "stripe", "shape": "capsule", "args": [0.045, 0.36, 4, 8], "color": "stripe", "if": "stripe", "pos": [0, 0.62, 0.66], "scale": [1, 1, 0.5], "rot": [-0.75, 0, 0] },
+    {
+      "name": "side stripe",
+      "shape": "capsule",
+      "args": [0.035, 0.22, 4, 8],
+      "color": "stripe",
+      "if": "stripe",
+      "pos": [-1, -0.05, 0.2],
+      "scale": [1, 1, 0.6],
+      "rot": [0, 0, 1.320796326794897],
+      "mirror": { "rot": [0, 0, 1.820796326794897] }
+    },
+    {
+      "name": "side stripe",
+      "shape": "capsule",
+      "args": [0.035, 0.22, 4, 8],
+      "color": "stripe",
+      "if": "stripe",
+      "pos": [-1, 0.12, 0.2],
+      "scale": [1, 1, 0.6],
+      "rot": [0, 0, 1.320796326794897],
+      "mirror": { "rot": [0, 0, 1.820796326794897] }
+    },
+    { "name": "patch", "shape": "sphere", "args": [1, 48, 32], "color": "patchA", "if": "patchA", "pos": [-0.55, 0.42, 0.52], "scale": [0.5, 0.42, 0.4] },
+    { "name": "patch", "shape": "sphere", "args": [1, 48, 32], "color": "patchB", "if": "patchA", "pos": [0.62, 0.5, 0.4], "scale": [0.45, 0.38, 0.38] },
+    {
+      "name": "left ear",
+      "shape": "group",
+      "role": "ear",
+      "pos": [-0.6, 0.62, -0.05],
+      "rot": [-0.12, 0, 0],
+      "parts": [
+        { "name": "outside", "shape": "cone", "args": [0.42, 0.78, 32], "color": ["patchA", "fur"], "pos": [0, 0.34, 0], "outline": { "k": 1.045 } },
+        { "name": "inside", "shape": "cone", "args": [0.25, 0.5, 32], "color": "ear", "pos": [0, 0.28, 0.16], "scale": [1, 1, 0.5] }
+      ]
+    },
+    {
+      "name": "right ear",
+      "shape": "group",
+      "role": "ear",
+      "pos": [0.6, 0.62, -0.05],
+      "rot": [-0.12, 0, 0],
+      "parts": [
+        { "name": "outside", "shape": "cone", "args": [0.42, 0.78, 32], "color": ["patchB", "fur"], "pos": [0, 0.34, 0], "outline": { "k": 1.045 } },
+        { "name": "inside", "shape": "cone", "args": [0.25, 0.5, 32], "color": "ear", "pos": [0, 0.28, 0.16], "scale": [1, 1, 0.5] }
+      ]
+    },
+    { "name": "eye", "shape": "eye", "pos": [-0.39, 0.12, 0.8], "rot": [0, -0.26, 0], "size": [0.28, 0.32], "iris": "iris", "round": false, "mirror": true },
+    { "name": "nose", "shape": "sphere", "args": [1, 48, 32], "color": "#ff8fa3", "pos": [0, -0.17, 1.02], "scale": [0.1, 0.07, 0.07] },
+    { "name": "mouth", "shape": "torus", "args": [0.075, 0.016, 8, 24, 3.141592653589793], "mat": "flat", "color": "#3a2a2a", "pos": [-0.075, -0.27, 1], "rot": [0, 0, 3.141592653589793], "mirror": true },
+    { "name": "blush", "shape": "circle", "args": [0.13, 24], "mat": "flat", "color": "#ff7a95", "opacity": 0.38, "pos": [-0.62, -0.2, 0.86], "scale": [1, 0.7, 1], "rot": [0, -0.55, 0], "mirror": true },
+    {
+      "name": "whisker",
+      "shape": "cylinder",
+      "args": [0.009, 0.009, 0.62, 6],
+      "mat": "flat",
+      "color": "whisker",
+      "pos": [-0.86, -0.3, 0.72],
+      "rot": [0, 0, 1.710796326794897],
+      "mirror": { "rot": [0, 0, 1.430796326794896] }
+    },
+    {
+      "name": "whisker",
+      "shape": "cylinder",
+      "args": [0.009, 0.009, 0.62, 6],
+      "mat": "flat",
+      "color": "whisker",
+      "pos": [-0.86, -0.22, 0.72],
+      "rot": [0, 0, 1.570796326794897],
+      "mirror": { "rot": [0, 0, 1.570796326794897] }
+    },
+    {
+      "name": "whisker",
+      "shape": "cylinder",
+      "args": [0.009, 0.009, 0.62, 6],
+      "mat": "flat",
+      "color": "whisker",
+      "pos": [-0.86, -0.14, 0.72],
+      "rot": [0, 0, 1.430796326794896],
+      "mirror": { "rot": [0, 0, 1.710796326794897] }
+    }
+  ]
+}

@@ -1,0 +1,86 @@
+{
+  "format": 1,
+  "id": "owl",
+  "name": "Owl",
+  "author": "Poni",
+  "version": "1.0.0",
+  "licence": "Part of Poni",
+  "voice": "owl",
+  "headSize": [1.08, 1, 0.95],
+  "rig": { "y": -0.14, "turn": 1, "gain": 1.6, "tilt": 0.24, "ears": { "rest": -0.55, "twitch": -0.3, "pet": -0.2, "joy": 0.32, "sad": -0.4, "flop": false }, "hit": [0.18, 0.22, 0.82, 0.9] },
+  "palettes": {
+    "ginger": { "name": "Tawny brown", "colors": { "feathers": "#a06a3c", "tufts": "#6e4526", "face": "#f3e2c6", "beak": "#f2a33a", "iris": "#ffa51f", "mark": "#5c3a20", "line": "#4f3420" } },
+    "black": { "name": "Dark", "colors": { "feathers": "#34303a", "tufts": "#1f1c23", "face": "#5d5865", "beak": "#b8bcc6", "iris": "#ff9f1c", "mark": "#8a8492", "line": "#0f0e12" } },
+    "white": { "name": "Snowy owl", "colors": { "feathers": "#f6f7fa", "tufts": "#e0e3e9", "face": "#ffffff", "beak": "#2b2b31", "iris": "#ffd21f", "mark": "#3a3a44", "specks": "#3a3a44", "line": "#bfc3cc" } },
+    "gray": { "name": "Gray", "colors": { "feathers": "#8e959e", "tufts": "#5f656d", "face": "#dde1e6", "beak": "#e8c35a", "iris": "#ffc72c", "mark": "#4a4f57", "line": "#4a4f57" } },
+    "calico": {
+      "name": "Barn owl",
+      "colors": { "feathers": "#dca55a", "tufts": "#bf853f", "face": "#ffffff", "faceLine": "#b07a38", "beak": "#f0d6c6", "iris": "#2a1a12", "mark": "#9a6e45", "specks": "#8d8780", "line": "#8f6128" },
+      "flags": ["heart"]
+    }
+  },
+  "default": "ginger",
+  "parts": [
+    { "name": "head", "shape": "sphere", "args": [1, 48, 32], "color": "feathers", "scale": [1.08, 1, 0.95], "outline": true },
+    {
+      "name": "tuft",
+      "shape": "group",
+      "role": "ear",
+      "pos": [-0.55, 0.78, 0.05],
+      "rot": [-0.1, 0, 0],
+      "mirror": true,
+      "parts": [
+        { "name": "tuft", "shape": "cone", "args": [0.2, 0.55, 24], "color": "tufts", "pos": [0, 0.22, 0], "outline": { "k": 1.06 } }
+      ]
+    },
+    {
+      "name": "heart face",
+      "shape": "sphere",
+      "args": [1, 48, 32],
+      "color": "face",
+      "if": "heart",
+      "pos": [-0.31, 0, 0.6],
+      "scale": [0.54, 0.74, 0.33],
+      "rot": [0, 0, 0.5],
+      "outline": { "k": 1.03, "color": ["faceLine", "line"] },
+      "mirror": true
+    },
+    {
+      "name": "face disc",
+      "shape": "sphere",
+      "args": [1, 48, 32],
+      "color": "face",
+      "unless": "heart",
+      "pos": [-0.36, 0.08, 0.6],
+      "scale": [0.5, 0.52, 0.32],
+      "outline": { "k": 1.03, "color": ["faceLine", "line"] },
+      "mirror": true
+    },
+    {
+      "name": "brow",
+      "shape": "capsule",
+      "args": [0.05, 0.42, 4, 8],
+      "color": "tufts",
+      "unless": "heart",
+      "pos": [-0.36, 0.58, 0.86],
+      "scale": [1, 1, 0.6],
+      "rot": [0, 0, 1.920796326794897],
+      "mirror": { "rot": [0, 0, 1.220796326794896] }
+    },
+    { "name": "eye", "shape": "eye", "pos": [-0.36, 0.1, 0.86], "rot": [0, -0.18, 0], "size": [0.34, 0.36], "iris": "iris", "round": true, "mirror": true },
+    { "name": "beak", "shape": "cone", "args": [0.1, 0.26, 16], "color": "beak", "pos": [0, -0.2, 1], "scale": [1, 1, 0.7], "rot": [3.141592653589793, 0, 0], "outline": { "k": 1.08 } },
+    { "name": "chest mark", "shape": "torus", "args": [0.07, 0.018, 6, 16, 3.141592653589793], "mat": "flat", "color": "mark", "onHead": [-0.3, -0.62, 0.012], "spin": 3.141592653589793, "mirror": true },
+    { "name": "chest mark", "shape": "torus", "args": [0.07, 0.018, 6, 16, 3.141592653589793], "mat": "flat", "color": "mark", "onHead": [0, -0.7, 0.012], "spin": 3.141592653589793 },
+    { "name": "chest mark", "shape": "torus", "args": [0.07, 0.018, 6, 16, 3.141592653589793], "mat": "flat", "color": "mark", "onHead": [-0.15, -0.48, 0.012], "spin": 3.141592653589793, "mirror": true },
+    { "name": "speck", "shape": "sphere", "args": [1, 48, 32], "color": "specks", "if": "specks", "onHead": [-0.42, 0.8, 0.004], "scale": [0.045, 0.032, 0.02] },
+    { "name": "speck", "shape": "sphere", "args": [1, 48, 32], "color": "specks", "if": "specks", "onHead": [-0.08, 0.92, 0.004], "scale": [0.045, 0.032, 0.02] },
+    { "name": "speck", "shape": "sphere", "args": [1, 48, 32], "color": "specks", "if": "specks", "onHead": [0.26, 0.86, 0.004], "scale": [0.045, 0.032, 0.02] },
+    { "name": "speck", "shape": "sphere", "args": [1, 48, 32], "color": "specks", "if": "specks", "onHead": [0.62, 0.66, 0.004], "scale": [0.045, 0.032, 0.02] },
+    { "name": "speck", "shape": "sphere", "args": [1, 48, 32], "color": "specks", "if": "specks", "onHead": [0.02, 0.72, 0.004], "scale": [0.045, 0.032, 0.02] },
+    { "name": "speck", "shape": "sphere", "args": [1, 48, 32], "color": "specks", "if": "specks", "onHead": [-0.7, 0.52, 0.004], "scale": [0.045, 0.032, 0.02] },
+    { "name": "speck", "shape": "sphere", "args": [1, 48, 32], "color": "specks", "if": "specks", "onHead": [-0.92, 0.12, 0.004], "scale": [0.045, 0.032, 0.02] },
+    { "name": "speck", "shape": "sphere", "args": [1, 48, 32], "color": "specks", "if": "specks", "onHead": [0.94, 0.06, 0.004], "scale": [0.045, 0.032, 0.02] },
+    { "name": "speck", "shape": "sphere", "args": [1, 48, 32], "color": "specks", "if": "specks", "onHead": [-0.84, -0.42, 0.004], "scale": [0.045, 0.032, 0.02] },
+    { "name": "speck", "shape": "sphere", "args": [1, 48, 32], "color": "specks", "if": "specks", "onHead": [0.82, -0.46, 0.004], "scale": [0.045, 0.032, 0.02] }
+  ]
+}

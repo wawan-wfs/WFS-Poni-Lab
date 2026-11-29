@@ -30,6 +30,7 @@ const musicPeek = document.querySelector('#music-peek');
 let liveIndex = 0;
 let currentLive = null;
 let mediaSnapshot;
+let buddyMusicPublished;
 let mediaSampleAt = 0;
 let artworkUrl = '';
 let lastMediaCheck = 0;
@@ -105,6 +106,7 @@ let preferences = {
   media_enabled: true, music_progress: true, color_glow: true,
   weather_enabled: true, weather_unit: 'metric',
   keyboard: { enabled:true, lock_keys:true, input_language:true, caps_mark:false, language_mark:false },
+  buddy: { enabled:false },
   haptics: true, battery_saving: 'off',
   animations: { timer_outline:true, shelf_fly:true, tab_slide:true, shadow:'off', celebrate:true },
   hover_delay: 0, close_delay: 450, module_shortcuts: true,
@@ -241,6 +243,7 @@ function applyPreferences(value) {
   }
   document.querySelector('#header-clock').hidden = !preferences.header_clock;
   if (!preferences.keyboard.enabled) keyboardHud = null;
+  publishBuddyMusic();
   void sampleKeyboard();
   document.querySelector('#home-calendar').hidden = !preferences.calendar_enabled;
   window.poniMirror?.configure({enabled:preferences.mirror_enabled, shape:preferences.mirror_shape});
@@ -556,14 +559,15 @@ async function refreshMedia(periodic = false) {
   const live = preferences.live;
   const now = Date.now();
   if (periodic && surface.classList.contains('power-saving') && now - lastMediaCheck < 15000) return;
-  if (mediaPending || !preferences.panel.enabled || !preferences.media_enabled ||
-      (open.hidden && (!live.enabled || !(live.music || live.sneak_peek || live.hover_media_controls)))) return;
+  if (mediaPending || !preferences.media_enabled || (!preferences.panel.enabled && !preferences.buddy?.enabled) ||
+      (open.hidden && !preferences.buddy?.enabled && (!live.enabled || !(live.music || live.sneak_peek || live.hover_media_controls)))) return;
   mediaPending = true;
   lastMediaCheck = now;
   try {
     const media = await invoke('current_media', {wantArtwork:true, previousTrack:mediaSnapshot?.track_id ?? null});
     const previous = mediaSnapshot;
     mediaSnapshot = media;
+    publishBuddyMusic();
     mediaSampleAt = Date.now();
     if (!media || media.artwork || previous?.track_id !== media.track_id) paintArtwork(media?.artwork);
     if (previous && media?.title && media.playing &&
@@ -578,6 +582,7 @@ async function refreshMedia(periodic = false) {
     renderLiveActivities();
   } catch (error) {
     mediaSnapshot = null;
+    publishBuddyMusic();
     paintArtwork();
     renderLiveActivities();
     document.querySelector('#media-title').textContent = 'Media unavailable';
@@ -585,6 +590,13 @@ async function refreshMedia(periodic = false) {
   } finally { mediaPending = false; }
 }
 setInterval(() => void refreshMedia(true), 5000);
+
+function publishBuddyMusic() {
+  const playing = !!(preferences.buddy?.enabled && preferences.media_enabled && mediaSnapshot?.playing);
+  if ((!playing && buddyMusicPublished == null) || buddyMusicPublished === playing) return;
+  buddyMusicPublished = playing;
+  invoke('buddy_music', {playing}).catch(() => { buddyMusicPublished = undefined; });
+}
 
 function paintArtwork(artwork) {
   if (artworkUrl) URL.revokeObjectURL(artworkUrl);

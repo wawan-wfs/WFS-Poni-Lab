@@ -1,0 +1,51 @@
+{
+  "format": 1,
+  "id": "dog",
+  "name": "Dog",
+  "author": "Poni",
+  "version": "1.0.0",
+  "licence": "Part of Poni",
+  "voice": "dog",
+  "rig": { "y": 0.06, "turn": 0.7, "gain": 1.1, "tilt": 0, "ears": { "rest": 0.18, "twitch": 0.5, "pet": 0.1, "joy": 0.42, "sad": -0.1, "flop": true }, "hit": [0.12, 0.22, 0.88, 0.84] },
+  "palettes": {
+    "ginger": { "name": "Golden", "colors": { "fur": "#ecb46a", "ear": "#a8642e", "earLine": "#6e3f1a", "patch": "#c98a45", "muzzle": "#fff4e4", "line": "#a87436" } },
+    "black": { "name": "Black and tan", "colors": { "fur": "#2c2b31", "ear": "#1b1a1e", "earLine": "#08080a", "muzzle": "#d8b48a", "brows": "#d8b48a", "line": "#111114" } },
+    "white": { "name": "White", "colors": { "fur": "#fbfaf8", "ear": "#eee5d8", "earLine": "#bfb4a4", "muzzle": "#ffffff", "line": "#c4c7d0" } },
+    "gray": { "name": "Gray", "colors": { "fur": "#a7adb5", "ear": "#6c727b", "earLine": "#41464d", "patch": "#858b94", "muzzle": "#eef0f2", "line": "#5a6068" } },
+    "calico": { "name": "Spotted (three colors)", "colors": { "fur": "#faf6ef", "ear": "#9a5a2c", "earLine": "#5a361f", "patch": "#2e2a28", "muzzle": "#ffffff", "line": "#b9ab98", "spot": "#c77d3c" } }
+  },
+  "default": "ginger",
+  "parts": [
+    { "name": "head", "shape": "sphere", "args": [1, 48, 32], "color": "fur", "scale": [1.05, 0.98, 0.95], "outline": true },
+    { "name": "eye patch", "shape": "sphere", "args": [1, 48, 32], "color": "patch", "if": "patch", "pos": [0.36, 0.22, 0.64], "scale": [0.36, 0.34, 0.3] },
+    { "name": "spot", "shape": "sphere", "args": [1, 48, 32], "color": "spot", "if": "spot", "pos": [-0.5, 0.56, 0.6], "scale": [0.36, 0.3, 0.3] },
+    { "name": "spot", "shape": "sphere", "args": [1, 48, 32], "color": "patch", "if": "spot", "pos": [-0.12, 0.86, 0.38], "scale": [0.24, 0.2, 0.2] },
+    { "name": "spot", "shape": "sphere", "args": [1, 48, 32], "color": "spot", "if": "spot", "pos": [0.66, -0.3, 0.6], "scale": [0.24, 0.2, 0.2] },
+    { "name": "muzzle", "shape": "sphere", "args": [1, 48, 32], "color": "muzzle", "pos": [0, -0.32, 0.8], "scale": [0.46, 0.32, 0.42], "outline": { "k": 1.04 } },
+    { "name": "brow", "shape": "sphere", "args": [1, 48, 32], "color": "brows", "if": "brows", "pos": [-0.31, 0.42, 0.86], "scale": [0.09, 0.055, 0.04], "mirror": true },
+    {
+      "name": "ear",
+      "shape": "group",
+      "role": "ear",
+      "pos": [-0.86, 0.5, 0.08],
+      "mirror": true,
+      "parts": [
+        { "name": "flap", "shape": "sphere", "args": [1, 48, 32], "color": "ear", "pos": [0, -0.46, 0], "scale": [0.3, 0.56, 0.13], "outline": { "k": 1.06, "color": "earLine" } }
+      ]
+    },
+    { "name": "eye", "shape": "eye", "pos": [-0.33, 0.16, 0.84], "rot": [0, -0.22, 0], "size": [0.2, 0.22], "iris": "#3b2412", "round": true, "mirror": true },
+    { "name": "nose", "shape": "sphere", "args": [1, 48, 32], "mat": "flat", "color": "#1a1416", "pos": [0, -0.16, 1.2], "scale": [0.14, 0.1, 0.08] },
+    { "name": "mouth", "shape": "torus", "args": [0.08, 0.017, 8, 24, 3.141592653589793], "mat": "flat", "color": "#3a2a2a", "pos": [-0.08, -0.33, 1.13], "rot": [0, 0, 3.141592653589793], "mirror": true },
+    {
+      "name": "tongue",
+      "shape": "sphere",
+      "args": [1, 48, 32],
+      "color": "#ff6b81",
+      "role": "tongue",
+      "pos": [0, -0.5, 1.02],
+      "scale": [0.11, 0.14, 0.05],
+      "outline": { "k": 1.06, "color": "#c2435a" }
+    },
+    { "name": "blush", "shape": "circle", "args": [0.12, 24], "mat": "flat", "color": "#ff7a95", "opacity": 0.32, "pos": [-0.58, -0.14, 0.84], "scale": [1, 0.7, 1], "rot": [0, -0.55, 0], "mirror": true }
+  ]
+}

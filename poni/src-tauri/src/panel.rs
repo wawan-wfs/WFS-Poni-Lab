@@ -140,6 +140,13 @@ struct Geometry {
     position: PhysicalPosition<i32>,
 }
 
+pub(super) struct BuddyAnchor {
+    pub(super) origin: PhysicalPosition<i32>,
+    pub(super) size: PhysicalSize<u32>,
+    pub(super) scale: f64,
+    pub(super) auto_hidden: bool,
+}
+
 #[derive(Default)]
 struct StepAside {
     edge_reached: bool,
@@ -187,10 +194,27 @@ pub(super) struct Presentation {
     layer: Option<Layer>,
     step_aside: StepAside,
     effective_gap: Option<u16>,
+    monitor_scale: f64,
+    auto_hidden: bool,
     pub(super) cursor_passthrough: bool,
 }
 
 impl Presentation {
+    pub(super) fn buddy_anchor(&self) -> Option<BuddyAnchor> {
+        if self.tucked
+            || self.visible != Some(true)
+            || (self.layer != Some(Layer::Normal) && !self.auto_hidden)
+        {
+            return None;
+        }
+        let geometry = self.geometry?;
+        Some(BuddyAnchor {
+            origin: geometry.position,
+            size: geometry.size,
+            scale: self.monitor_scale.max(0.5),
+            auto_hidden: self.auto_hidden,
+        })
+    }
     pub(super) fn effective_gap(&self) -> u16 {
         self.effective_gap.unwrap_or_default()
     }
@@ -506,6 +530,7 @@ impl Preferences {
             state.step_aside = StepAside::default();
         }
         let mut geometry = if let Some(monitor) = monitor {
+            state.monitor_scale = monitor.scale_factor();
             let (size, gap) = self.fit(
                 dimensions,
                 monitor.work_area().size,
@@ -589,6 +614,7 @@ impl Preferences {
             state.visible = Some(visible);
         }
         state.layer = Some(layer);
+        state.auto_hidden = auto_hide && layer == Layer::Handle(4);
         if state.effective_gap != Some(logical_gap) {
             state.effective_gap = Some(logical_gap);
             let _ = window.emit("poni-panel-gap", logical_gap);

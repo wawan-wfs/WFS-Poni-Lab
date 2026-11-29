@@ -15,6 +15,8 @@ FIXTURE = """
     user_name:'', closed_display:{mode:'time',size:'normal',bold:false,left:'none',right:'none'},
     weather_enabled:true, weather_unit:'metric',
     keyboard:{enabled:true,lock_keys:true,input_language:true,caps_mark:false,language_mark:false},
+    buddy:{enabled:false,character:'cat',palette:'ginger',side:'right',size:76,opacity:100,
+      sleep:true,hide_open:false,auto_hide:true,chat:true},
     clock_format:'region', header_clock:true, open_on_hover:true, hover_delay:0, close_delay:450,
     media_enabled:true, music_progress:true, color_glow:true, haptics:true, battery_saving:'off',
     animations:{timer_outline:true, shelf_fly:true, tab_slide:true, shadow:'off', celebrate:true},
@@ -68,6 +70,7 @@ FIXTURE = """
       if (!listeners.has(name)) listeners.set(name, new Set());
       listeners.get(name).add(handler);
       if (name === 'poni-toggle') window.testShortcut = () => handler({payload:null});
+      if (name === 'poni-buddy-frame') window.testBuddyFrame = payload => handler({payload});
       if (name === 'poni-bedtime') window.testBedtime = () => handler({payload:{
         scheduled_for_ms:Date.now(), expires_at_ms:Date.now()+15000,
       }});
@@ -85,6 +88,12 @@ FIXTURE = """
         return;
       }
       if (command === 'get_poni_settings') return settings;
+      if (command === 'buddy_frame') return {visible:true,x:120,y:55,sleeping:false,music:false};
+      if (command === 'buddy_open_chat' || command === 'drag_buddy') {
+        const actions = JSON.parse(localStorage.getItem('test-buddy-actions') || '[]');
+        localStorage.setItem('test-buddy-actions', JSON.stringify([...actions, args.phase || 'chat']));
+        return;
+      }
       if (command === 'get_day_schedule') return readSchedule();
       if (command === 'get_battery') return null;
       if (command === 'get_weather_location') return readWeather();
@@ -164,7 +173,7 @@ FIXTURE = """
         return settings;
       }
       if (command === 'set_poni_settings') {
-        const { panel, todo, health, battery, bluetooth, keyboard, closed_display, live, shelf, animations, hourly, ...patch } = args.patch;
+        const { panel, todo, health, battery, bluetooth, keyboard, buddy, closed_display, live, shelf, animations, hourly, ...patch } = args.patch;
         Object.assign(settings, patch);
         if (panel) Object.assign(settings.panel, panel);
         if (todo) Object.assign(settings.todo, todo);
@@ -172,6 +181,7 @@ FIXTURE = """
         if (battery) Object.assign(settings.battery, battery);
         if (bluetooth) Object.assign(settings.bluetooth, bluetooth);
         if (keyboard) Object.assign(settings.keyboard, keyboard);
+        if (buddy) Object.assign(settings.buddy, buddy);
         if (closed_display) Object.assign(settings.closed_display, closed_display);
         if (live) Object.assign(settings.live, live);
         if (shelf) Object.assign(settings.shelf, shelf);
@@ -839,6 +849,50 @@ def test_keyboard_hud(page):
     popup.close()
 
 
+def test_buddy(page):
+    page.evaluate('window.testShortcut()')
+    popup, settings = open_settings(page)
+    settings.get_by_role('button', name='Buddy', exact=True).click()
+    settings.locator('#settings-buddy-enabled').check()
+    settings.locator('#settings-buddy-character').select_option('dog')
+    settings.locator('#settings-buddy-palette').select_option('white')
+    settings.locator('#settings-buddy-size').press('End')
+    expect(settings.locator('#settings-buddy-size')).to_have_value('120')
+
+    avatar = page.context.new_page()
+    avatar.set_viewport_size({'width':160, 'height':160})
+    avatar.goto(page.url.rsplit('/', 1)[0] + '/buddy.html')
+    body = avatar.locator('body')
+    expect(body).to_have_attribute('data-character', 'dog')
+    expect(body).to_have_attribute('data-palette', 'white')
+    expect(avatar.locator('#buddy-error')).to_be_hidden()
+    canvas = avatar.locator('#buddy-scene')
+    initial_pixels = canvas.screenshot(omit_background=True)
+    assert len(initial_pixels) > 1500
+    avatar.get_by_role('button', name='Chat with Buddy').click()
+    avatar.wait_for_function("JSON.parse(localStorage.getItem('test-buddy-actions')).includes('chat')")
+    avatar.evaluate("window.testBuddyFrame({visible:true,x:120,y:80,sleeping:true,music:false})")
+    expect(avatar.locator('#buddy-sleep')).to_be_visible()
+    settings.locator('#settings-buddy-character').select_option('owl')
+    expect(body).to_have_attribute('data-character', 'owl')
+    assert canvas.screenshot(omit_background=True) != initial_pixels
+    settings.locator('#settings-buddy-side').select_option('free')
+    expect(settings.locator('#settings-buddy-auto-hide')).to_be_disabled()
+    expect(avatar.get_by_role('button', name='Move Buddy')).to_be_visible()
+    avatar.mouse.move(75, 80)
+    avatar.mouse.down()
+    avatar.mouse.move(105, 108, steps=5)
+    avatar.mouse.up()
+    avatar.wait_for_function("JSON.parse(localStorage.getItem('test-buddy-actions')).slice(-2).join(',') === 'start,finish'")
+    settings.locator('#settings-buddy-opacity').press('Home')
+    expect(canvas).to_have_css('opacity', '0.2')
+    settings.locator('#settings-buddy-chat').uncheck()
+    settings.locator('#settings-buddy-enabled').uncheck()
+    expect(avatar.get_by_role('button', name='Move Buddy')).to_be_hidden()
+    avatar.close()
+    popup.close()
+
+
 def main():
     root = Path(__file__).resolve().parents[1]
     handler = partial(SimpleHTTPRequestHandler, directory=str(root / 'src'))
@@ -848,8 +902,9 @@ def main():
             with sync_playwright() as playwright:
                 executable = which('chromium') or which('chromium-browser') or which('google-chrome')
                 options = {'executable_path': executable} if executable else {}
-                browser = playwright.chromium.launch(headless=True, args=['--no-sandbox'], **options)
-                for scenario in [test_settings, test_closed_poni, test_weather_settings, test_keyboard_hud]:
+                browser = playwright.chromium.launch(headless=True,
+                    args=['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader'], **options)
+                for scenario in [test_settings, test_closed_poni, test_weather_settings, test_keyboard_hud, test_buddy]:
                     context = browser.new_context(viewport={'width': 900, 'height': 600}, locale='en-US', timezone_id='UTC')
                     context.set_default_timeout(7000)
                     errors = []

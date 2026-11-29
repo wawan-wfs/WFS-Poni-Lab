@@ -93,6 +93,8 @@ General kini memiliki dua pengaturan per aplikasi. **Auto-hide while these apps 
 
 Lima padanan standar HUD menambahkan sakelar HUD, pesan perubahan Caps Lock, Num Lock dan Scroll Lock, pesan perubahan tata letak keyboard, serta dua tanda tetap pada notch tertutup. Pesan keyboard dapat menampilkan notch sementara saat Auto-hide aktif. Tanda bahasa muncul saat Windows memiliki beberapa tata letak. Total **110/201 kontrol standar (54,7%)** memiliki padanan setidaknya sebagian. HUD volume, kecerahan, dan perangkat lain masih perlu dibuat.
 
+Buddy kini merender model 3D kucing, anjing, dan burung hantu dari resep Poni 1.8.1. Settings mengatur visibilitas, karakter, palet, posisi termasuk Free, ukuran, opasitas, tidur setelah 45 detik idle, sembunyi saat notch terbuka, sembunyi bersama Auto-hide, dan akses Chat. Klik Buddy membuka tab Chat yang sudah ada. Balon percakapan, gambar kustom, impor paket, dan pilihan Buddy pada wizard belum tersedia. Profil Rust memulai dengan Buddy mati. Total **120/201 kontrol standar (59,7%)** memiliki padanan setidaknya sebagian.
+
 ## Peta bagian dan fungsi kustom
 
 Jumlah pada tabel meliputi kontrol standar. Kolom terakhir merangkum aksi tambahan atau selisih baseline; teks informasi dicatat tanpa dianggap kontrol.
