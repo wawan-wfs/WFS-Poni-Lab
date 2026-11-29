@@ -12,6 +12,7 @@ from playwright.sync_api import expect, sync_playwright
 FIXTURE = """
 (() => {
   const defaults = {
+    notification_history:true, notification_days:3, notification_max:200,
     user_name:'', closed_display:{mode:'time',size:'normal',bold:false,left:'none',right:'none'},
     weather_enabled:true, weather_unit:'metric',
     keyboard:{enabled:true,lock_keys:true,input_language:true,caps_mark:false,language_mark:false},
@@ -883,6 +884,32 @@ def test_keyboard_hud(page):
     popup.close()
 
 
+def test_notification_settings(page):
+    page.evaluate('window.testShortcut()')
+    popup, settings = open_settings(page)
+    settings.get_by_role('button', name='Notifications', exact=True).click()
+    history = settings.locator('#settings-notification-history')
+    expect(history).to_be_checked()
+    days = settings.locator('#settings-notification_days')
+    maximum = settings.locator('#settings-notification_max')
+    days.fill('14')
+    days.press('Enter')
+    expect(settings.get_by_role('status')).to_have_text('Saved')
+    maximum.fill('50')
+    maximum.press('Enter')
+    expect(settings.get_by_role('status')).to_have_text('Saved')
+    history.uncheck()
+    expect(days).to_be_disabled()
+    expect(maximum).to_be_disabled()
+    history.check()
+    expect(days).to_have_value('14')
+    expect(maximum).to_have_value('50')
+    popup.close()
+    page.evaluate('window.testShortcut()')
+    page.locator('[data-page="notifs"]').click()
+    expect(page.locator('.nh-retention')).to_have_text('Poni reminders · Last 14 days · Up to 50 entries')
+
+
 def test_buddy(page):
     page.evaluate('window.testShortcut()')
     popup, settings = open_settings(page)
@@ -1005,7 +1032,7 @@ def main():
                 options = {'executable_path': executable} if executable else {}
                 browser = playwright.chromium.launch(headless=True,
                     args=['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader'], **options)
-                for scenario in [test_settings, test_closed_poni, test_weather_settings, test_keyboard_hud, test_buddy]:
+                for scenario in [test_settings, test_closed_poni, test_weather_settings, test_keyboard_hud, test_notification_settings, test_buddy]:
                     context = browser.new_context(viewport={'width': 900, 'height': 600}, locale='en-US', timezone_id='UTC')
                     context.set_default_timeout(7000)
                     errors = []

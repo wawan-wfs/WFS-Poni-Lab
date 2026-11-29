@@ -133,6 +133,9 @@
     ['buddy', 'Hide while Poni is open', 'buddy hide open sembunyi', 'buddy-hide-open'],
     ['buddy', 'Hide with Poni when it auto-hides', 'buddy collapse handle', 'buddy-auto-hide'],
     ['buddy', 'Chat with the buddy', 'buddy AI chat conversation', 'buddy-chat'],
+    ['notifications', 'Notification history', 'history retention history notifications riwayat notifikasi', 'notification-history'],
+    ['notifications', 'Keep for', 'notification history retention days hari', 'notification_days'],
+    ['notifications', 'Keep at most', 'notification history maximum limit jumlah', 'notification_max'],
     ['general', 'Show Poni in screenshots & recordings', 'share capture protection privacy rekaman', 'show-in-screenshots'],
     ['general', 'Width', 'closed notch width lebar tertutup', 'notch-width'],
     ['general', 'Height', 'closed notch height tinggi tertutup', 'notch-height'],
@@ -1276,6 +1279,8 @@
     content.append(create('p', 'settings-lead', page.hint));
     if (page.id === 'notifications') {
       const controls = group(content, 'Notification history');
+      toggle(controls, 'notification-history', 'Notification history',
+        'Turning this off deletes the saved history.', 'notification_history');
       for (const [key, title, min, max, fallback, unit] of [
         ['notification_days', 'Keep for', 1, 90, 3, 'days'],
         ['notification_max', 'Keep at most', 20, 1000, 200, 'notifications'],
@@ -1287,6 +1292,7 @@
         input.max = max;
         input.step = 1;
         input.required = true;
+        input.disabled = settings.notification_history === false;
         input.value = settings[key] ?? fallback;
         input.addEventListener('change', () => {
           if (input.validity.valid) void change({[key]: input.valueAsNumber}, key);

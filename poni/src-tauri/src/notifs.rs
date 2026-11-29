@@ -27,6 +27,9 @@ pub(super) struct Notification {
 }
 
 pub(super) fn record(data: &mut AppData, source: Source, title: &str, body: &str, now: u64) {
+    if !data.settings.notification_history {
+        return;
+    }
     let days = data.settings.notification_days.clamp(1, 90);
     let maximum = data.settings.notification_max.clamp(20, 1000);
     prune(&mut data.notifications, now, days, maximum);
@@ -88,6 +91,9 @@ pub(super) fn notification_history(
 ) -> Result<Vec<Notification>, String> {
     let now = now_ms()?;
     let mut store = state.lock().map_err(|_| "Storage unavailable")?;
+    if !store.data.settings.notification_history {
+        return Ok(Vec::new());
+    }
     let days = store.data.settings.notification_days.clamp(1, 90);
     let maximum = store.data.settings.notification_max.clamp(20, 1000);
     let cutoff = now.saturating_sub(DAY_MS * u64::from(days));
@@ -176,5 +182,16 @@ mod tests {
         let mut saved = data.notifications.clone();
         prune(&mut saved, 2 * DAY_MS + 3, 1, 20);
         assert!(saved.is_empty());
+    }
+
+    #[test]
+    fn disabled_history_does_not_record_notifications() {
+        let mut data = AppData::default();
+        data.settings.notification_history = false;
+        record(&mut data, Source::Timer, "Timer", "Finished", 1);
+        assert!(data.notifications.is_empty());
+        data.settings.notification_history = true;
+        record(&mut data, Source::Timer, "Timer", "Finished", 2);
+        assert_eq!(data.notifications.len(), 1);
     }
 }

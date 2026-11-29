@@ -13,6 +13,7 @@
   let confirming = false;
   let filter = 'all';
   let items = [];
+  let preferences = {notification_history:true, notification_days:3, notification_max:200};
 
   function create(tag, text, className) {
     const element = document.createElement(tag);
@@ -39,15 +40,33 @@
         <div class="nh-list" aria-label="Notification history"></div>
       </div>
       <p class="nh-error" role="status"></p>
-      <small class="nh-retention">Poni reminders · Last 3 days · Up to 200 entries</small>
+      <small class="nh-retention"></small>
     `;
     elements = {
       actions: page.querySelector('.nh-actions'),
       filters: page.querySelector('.nh-filters'),
       list: page.querySelector('.nh-list'),
       error: page.querySelector('.nh-error'),
+      retention: page.querySelector('.nh-retention'),
     };
+    void window.__TAURI__.event.listen('poni-settings-changed', ({payload}) => configure(payload));
+    window.__TAURI__.core.invoke('get_poni_settings').then(configure).catch(() => {});
     render();
+  }
+
+  function configure(settings) {
+    if (!settings) return;
+    preferences = {...preferences, ...settings};
+    if (!preferences.notification_history) {
+      request++;
+      items = [];
+    }
+    if (elements) {
+      elements.retention.textContent = preferences.notification_history
+        ? `Poni reminders · Last ${preferences.notification_days} days · Up to ${preferences.notification_max} entries`
+        : 'Notification history is off';
+      if (visible) { render(); if (preferences.notification_history) void run(); }
+    }
   }
 
   function dayHeading(date) {
@@ -97,7 +116,8 @@
     }
     list.replaceChildren();
     const shown = items.filter(item => filter === 'all' || item.source === filter);
-    if (!shown.length) list.append(create('p', 'No Poni notifications yet.', 'nh-empty'));
+    if (!shown.length) list.append(create('p',
+      preferences.notification_history ? 'No Poni notifications yet.' : 'Notification history is off.', 'nh-empty'));
     let lastDay;
     for (const item of shown) {
       const date = new Date(item.created_at_ms);
@@ -123,6 +143,7 @@
   }
 
   async function run(action, id) {
+    if (!preferences.notification_history) return;
     if (busy || (!action && reading)) return;
     const started = ++request;
     if (action) busy = true;

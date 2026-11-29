@@ -449,9 +449,9 @@ Jumlah pada tabel meliputi kontrol standar. Kolom terakhir merangkum aksi tambah
 | Quiet pop-ups during Do not disturb / `notifDndPeek` | sakelar | Belum ada. |
 | Don’t show them twice / `notifHideBanners` | sakelar | Belum ada. |
 | Show each for / `notifSeconds` | pilihan | Belum ada. |
-| Notification history / `notifHistory` | sakelar | Padanan sebagian. Riwayat internal Todo, Timer dan Pomodoro, belum membaca notifikasi aplikasi Windows. |
-| Keep for / `notifHistoryDays` | angka | Padanan sebagian. Retensi internal memakai nilai tetap, pengaturan belum tersedia. |
-| Keep at most / `notifHistoryMax` | angka | Padanan sebagian. Batas internal memakai nilai tetap, pengaturan belum tersedia. |
+| Notification history / `notifHistory` | sakelar | Padanan sebagian. Sakelar menghapus riwayat saat dimatikan dan menghentikan pencatatan baru. Riwayat internal mencakup Todo, Timer, Pomodoro dan Calendar. Riwayat belum terenkripsi dan belum membaca notifikasi aplikasi Windows. |
+| Keep for / `notifHistoryDays` | angka | Padanan sebagian. Rentang 1–90 hari diterapkan pada riwayat internal. |
+| Keep at most / `notifHistoryMax` | angka | Padanan sebagian. Batas 20–1000 entri diterapkan pada riwayat internal. |
 | Say when a drive is plugged in / `driveNotify` | sakelar | Belum ada. |
 
 </details>

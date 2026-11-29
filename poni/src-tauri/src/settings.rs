@@ -292,6 +292,7 @@ impl Animations {
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(default)]
 pub(super) struct PoniSettings {
+    pub(super) notification_history: bool,
     pub(super) notification_days: u16,
     pub(super) notification_max: u16,
     pub(super) user_name: String,
@@ -343,6 +344,7 @@ pub(super) struct PoniSettings {
 impl Default for PoniSettings {
     fn default() -> Self {
         Self {
+            notification_history: true,
             notification_days: 3,
             notification_max: 200,
             user_name: String::new(),
@@ -395,6 +397,7 @@ impl Default for PoniSettings {
 #[derive(Default, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub(super) struct SettingsPatch {
+    notification_history: Option<bool>,
     notification_days: Option<u16>,
     notification_max: Option<u16>,
     user_name: Option<String>,
@@ -502,6 +505,9 @@ impl PoniSettings {
     }
 
     fn apply(&mut self, patch: SettingsPatch) -> Result<(), String> {
+        self.notification_history = patch
+            .notification_history
+            .unwrap_or(self.notification_history);
         if patch
             .notification_days
             .is_some_and(|value| !(1..=90).contains(&value))
@@ -676,7 +682,13 @@ pub(super) fn set_poni_settings(
     let result = store
         .lock()
         .map_err(|_| "Storage unavailable")?
-        .update(|data| data.settings.apply(patch))?
+        .update(|data| {
+            data.settings.apply(patch)?;
+            if !data.settings.notification_history {
+                data.notifications.clear();
+            }
+            Ok(())
+        })?
         .settings;
     publish(&app, &result);
     crate::clipboard::reconcile(&app);
