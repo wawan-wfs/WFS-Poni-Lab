@@ -1,7 +1,13 @@
 :root { color-scheme: dark; font-family: 'Segoe UI', sans-serif; }
 html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: transparent; user-select: none; }
 [hidden] { display: none !important; }
-#buddy-scene { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+#buddy-scene, #buddy-picture { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+#buddy-picture { object-fit: contain; }
+#buddy-picture.drowsy { filter: brightness(.72); }
+@media (prefers-reduced-motion: no-preference) {
+  #buddy-picture.drowsy { animation: buddy-doze 3s ease-in-out infinite alternate; }
+}
+@keyframes buddy-doze { from { transform: rotate(-3deg); } to { transform: rotate(3deg); } }
 #buddy-hit { position: absolute; inset: 14% 15% 6%; border: 0; padding: 0; touch-action: none; color: inherit; background: transparent; cursor: pointer; }
 #buddy-hit[data-free="true"] { cursor: grab; }
 #buddy-hit[data-free="true"]:active { cursor: grabbing; }

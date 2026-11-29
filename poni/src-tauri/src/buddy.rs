@@ -1,4 +1,4 @@
-use crate::{panel, Store};
+use crate::{buddy_picture, panel, Store};
 use serde::{Deserialize, Serialize};
 use std::{
     sync::Mutex,
@@ -10,13 +10,14 @@ use tauri::{
 
 const WINDOW: &str = "buddy";
 
-#[derive(Clone, Copy, Default, Deserialize, Serialize)]
+#[derive(Clone, Copy, Default, Deserialize, PartialEq, Serialize)]
 #[serde(rename_all = "lowercase")]
 enum Character {
     #[default]
     Cat,
     Dog,
     Owl,
+    Image,
 }
 
 #[derive(Clone, Copy, Default, Deserialize, Serialize)]
@@ -46,7 +47,7 @@ struct Position {
     y: i32,
 }
 
-#[derive(Clone, Copy, Deserialize, Serialize)]
+#[derive(Clone, Deserialize, Serialize)]
 #[serde(default)]
 pub(super) struct Preferences {
     enabled: bool,
@@ -60,6 +61,7 @@ pub(super) struct Preferences {
     auto_hide: bool,
     chat: bool,
     position: Option<Position>,
+    pub(super) pictures: buddy_picture::Pictures,
 }
 
 impl Default for Preferences {
@@ -76,6 +78,7 @@ impl Default for Preferences {
             auto_hide: true,
             chat: true,
             position: None,
+            pictures: buddy_picture::Pictures::default(),
         }
     }
 }
@@ -211,7 +214,7 @@ fn clamp_to_monitor(
 
 fn free_geometry(
     window: &WebviewWindow,
-    prefs: Preferences,
+    prefs: &Preferences,
     point: Option<PhysicalPosition<i32>>,
 ) -> Option<Geometry> {
     let monitor = point
@@ -238,7 +241,7 @@ fn free_geometry(
     })
 }
 
-fn attached_geometry(prefs: Preferences, anchor: panel::BuddyAnchor) -> Option<Geometry> {
+fn attached_geometry(prefs: &Preferences, anchor: panel::BuddyAnchor) -> Option<Geometry> {
     if anchor.auto_hidden && prefs.auto_hide {
         return None;
     }
@@ -254,6 +257,12 @@ fn attached_geometry(prefs: Preferences, anchor: panel::BuddyAnchor) -> Option<G
     };
     let y = if anchor.auto_hidden {
         anchor.origin.y
+    } else if prefs.character == Character::Image && prefs.pictures.idle.is_some() {
+        anchor
+            .origin
+            .y
+            .saturating_add(anchor.size.height as i32)
+            .saturating_sub(rounded(anchor.scale * 3.0))
     } else {
         anchor
             .origin
@@ -296,11 +305,11 @@ pub(super) fn synchronize(
                 .position
                 .map(|point| PhysicalPosition::new(point.x, point.y)),
         };
-        free_geometry(main, prefs, pos)
+        free_geometry(main, &prefs, pos)
     } else {
         panel
             .buddy_anchor()
-            .and_then(|anchor| attached_geometry(prefs, anchor))
+            .and_then(|anchor| attached_geometry(&prefs, anchor))
     };
     let Some(g) = geometry else {
         if state.frame.visible {
@@ -389,7 +398,8 @@ pub(super) fn drag_buddy(
         .map_err(|_| "Storage unavailable")?
         .data
         .settings
-        .buddy;
+        .buddy
+        .clone();
     if !prefs.enabled || prefs.side != Side::Free {
         return Err("Set Buddy free before moving it".into());
     }
@@ -414,7 +424,7 @@ pub(super) fn drag_buddy(
                     rounded(cursor.x - offset.x),
                     rounded(cursor.y - offset.y),
                 );
-                let g = free_geometry(&window, prefs, Some(point))
+                let g = free_geometry(&window, &prefs, Some(point))
                     .ok_or("Buddy display unavailable")?;
                 drop(state);
                 store
@@ -449,7 +459,8 @@ pub(super) fn buddy_open_chat(
         .map_err(|_| "Storage unavailable")?
         .data
         .settings
-        .buddy;
+        .buddy
+        .clone();
     if !prefs.enabled || !prefs.chat {
         return Err("Enable Chat with Buddy in Settings".into());
     }
@@ -469,7 +480,7 @@ mod tests {
             scale: 1.0,
             auto_hidden: false,
         };
-        let right = attached_geometry(prefs, anchor).unwrap();
+        let right = attached_geometry(&prefs, anchor).unwrap();
         assert_eq!(right.origin, PhysicalPosition::new(213, 115));
         prefs.side = Side::Center;
         let anchor_at = |auto_hidden| panel::BuddyAnchor {
@@ -478,13 +489,13 @@ mod tests {
             scale: 1.0,
             auto_hidden,
         };
-        let middle = attached_geometry(prefs, anchor_at(false)).unwrap();
+        let middle = attached_geometry(&prefs, anchor_at(false)).unwrap();
         assert_eq!(middle.origin, PhysicalPosition::new(162, 115));
         anchor = anchor_at(true);
-        assert!(attached_geometry(prefs, anchor).is_none());
+        assert!(attached_geometry(&prefs, anchor).is_none());
         prefs.auto_hide = false;
         assert_eq!(
-            attached_geometry(prefs, anchor_at(true)).unwrap().origin.y,
+            attached_geometry(&prefs, anchor_at(true)).unwrap().origin.y,
             100
         );
     }

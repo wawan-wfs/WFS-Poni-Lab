@@ -15,6 +15,7 @@ mod bedtime;
 mod bluetooth;
 mod bookmarks;
 mod buddy;
+mod buddy_picture;
 mod calendar_reminders;
 mod chat;
 mod clipboard;
@@ -1251,10 +1252,12 @@ fn sync_panel(app: &tauri::AppHandle) {
         return;
     };
     let store = app.state::<Mutex<Store>>();
-    let Ok((preferences, buddy)) = store
-        .lock()
-        .map(|store| (store.data.settings.panel.clone(), store.data.settings.buddy))
-    else {
+    let Ok((preferences, buddy)) = store.lock().map(|store| {
+        (
+            store.data.settings.panel.clone(),
+            store.data.settings.buddy.clone(),
+        )
+    }) else {
         return;
     };
     let sequence = app.state::<Mutex<WindowSequence>>();
@@ -1654,6 +1657,9 @@ fn main() {
             buddy::buddy_music,
             buddy::drag_buddy,
             buddy::buddy_open_chat,
+            buddy_picture::choose_buddy_picture,
+            buddy_picture::clear_buddy_picture,
+            buddy_picture::buddy_picture,
             move_panel,
             shelf::shelf_items,
             shelf::shelf_add,

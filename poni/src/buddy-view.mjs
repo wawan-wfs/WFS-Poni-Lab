@@ -3,6 +3,7 @@ import { build, camera, dispose, newLook, pose, stage, validate } from './buddy-
 
 const { core, event } = window.__TAURI__;
 const canvas = document.querySelector('#buddy-scene');
+const picture = document.querySelector('#buddy-picture');
 const hit = document.querySelector('#buddy-hit');
 const sleepIcon = document.querySelector('#buddy-sleep');
 const heart = document.querySelector('#buddy-heart');
@@ -12,6 +13,7 @@ const recipeCache = new Map();
 let preferences = null;
 let frame = {visible:false, x:0, y:0, sleeping:false, music:false};
 let renderer, scene, projection, model;
+let pictureUrls;
 let request = 0;
 let appearance = '';
 let pendingAppearance = '';
@@ -45,7 +47,7 @@ function resize() {
 
 function draw(now) {
   animation = 0;
-  if (!frame.visible || !preferences?.enabled || !model) return;
+  if (!frame.visible || !preferences?.enabled || !model || pictureUrls) return;
   if (now - lastDraw >= 30) {
     lastDraw = now;
     resize();
@@ -64,7 +66,37 @@ function draw(now) {
 }
 
 function wake() {
-  if (!animation && frame.visible && preferences?.enabled && model) animation = requestAnimationFrame(draw);
+  if (!animation && frame.visible && preferences?.enabled && model && !pictureUrls) animation = requestAnimationFrame(draw);
+}
+
+function releasePictures(urls) {
+  for (const url of Object.values(urls || {})) if (url) URL.revokeObjectURL(url);
+}
+
+function clearPictures() {
+  releasePictures(pictureUrls);
+  pictureUrls = null;
+  picture.removeAttribute('src');
+  picture.hidden = true;
+  canvas.hidden = false;
+}
+
+function paintPicture() {
+  const nearby = Math.hypot(frame.x, frame.y) < 38;
+  const idle = frame.sleeping && !nearby;
+  const url = (idle && pictureUrls.sleep) || pictureUrls.idle;
+  if (picture.src !== url) picture.src = url;
+  picture.classList.toggle('drowsy', idle && !pictureUrls.sleep);
+  picture.hidden = !frame.visible || !preferences.enabled;
+  sleepIcon.hidden = picture.hidden || !idle;
+  heart.hidden = picture.hidden || idle || !nearby || matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
+async function loadPicture(kind, asset) {
+  if (!asset) return null;
+  const bytes = await core.invoke('buddy_picture', {kind, id:asset.id});
+  const data = Array.isArray(bytes) ? Uint8Array.from(bytes) : bytes;
+  return URL.createObjectURL(new Blob([data], {type:asset.mime}));
 }
 
 function applyFrame(value) {
@@ -75,7 +107,9 @@ function applyFrame(value) {
     heart.hidden = true;
     if (animation) cancelAnimationFrame(animation);
     animation = 0;
-  } else wake();
+  }
+  if (pictureUrls) paintPicture();
+  else wake();
 }
 
 async function recipe(character) {
@@ -97,7 +131,47 @@ async function applyPreferences(value) {
   hit.hidden = !preferences.enabled || !(free || preferences.chat);
   hit.setAttribute('aria-label', free ? 'Move Buddy' : 'Chat with Buddy');
   canvas.style.opacity = String(preferences.opacity / 100);
-  if (!preferences.enabled) { request++; pendingAppearance = ''; return; }
+  picture.style.opacity = canvas.style.opacity;
+  if (!preferences.enabled) {
+    request++;
+    pendingAppearance = '';
+    if (pictureUrls) paintPicture();
+    return;
+  }
+  if (preferences.character === 'image' && preferences.pictures?.idle) {
+    const {idle, sleep} = preferences.pictures;
+    const key = `image/${idle.id}/${sleep?.id || ''}`;
+    if (appearance === key) {
+      if (pendingAppearance) { request++; pendingAppearance = ''; }
+      paintPicture();
+      return;
+    }
+    if (pendingAppearance === key) return;
+    pendingAppearance = key;
+    const id = ++request;
+    const urls = {};
+    try {
+      urls.idle = await loadPicture('idle', idle);
+      if (id !== request) { releasePictures(urls); return; }
+      urls.sleep = await loadPicture('sleep', sleep).catch(() => null);
+      if (id !== request) { releasePictures(urls); return; }
+      clearPictures();
+      pictureUrls = urls;
+      canvas.hidden = true;
+      appearance = key;
+      pendingAppearance = '';
+      document.body.dataset.character = 'image';
+      delete document.body.dataset.palette;
+      error.hidden = true;
+      paintPicture();
+      return;
+    } catch (_) {
+      releasePictures(urls);
+      if (id !== request) return;
+      pendingAppearance = '';
+    }
+  }
+  if (pictureUrls) clearPictures();
   const character = ['cat', 'dog', 'owl'].includes(preferences.character) ? preferences.character : 'cat';
   const palette = preferences.palette;
   const key = character + '/' + palette;

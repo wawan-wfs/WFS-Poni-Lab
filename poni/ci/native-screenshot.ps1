@@ -339,9 +339,16 @@ try {
         if (![CursorPosition]::GetClientRect($mainHandle, [ref]$stepReturned) -or $stepReturned.Bottom -ne $stepSize.Bottom) {
             throw 'The notch did not return after the pointer left.'
         }
-        Find-Setting 'step aside for the mouse'
-        [System.Windows.Forms.SendKeys]::SendWait(' ')
-        if (!(Wait-PoniState { (Read-PoniProfile).settings.panel.step_aside -eq $false })) {
+        $stepDisabled = $false
+        for ($attempt = 1; $attempt -le 2 -and !$stepDisabled; $attempt++) {
+            Find-Setting 'step aside for the mouse'
+            if ((Read-PoniProfile).settings.panel.step_aside -eq $true) {
+                [System.Windows.Forms.SendKeys]::SendWait(' ')
+            }
+            $stepDisabled = Wait-PoniState { (Read-PoniProfile).settings.panel.step_aside -eq $false }
+        }
+        if (!$stepDisabled) {
+            Save-Screen 'settings-step-aside-disable-failure.png'
             throw 'The Settings switch did not turn off Step aside before the shortcut test.'
         }
         @{ handle_height = $stepped.Bottom; returned_height = $stepReturned.Bottom } |
@@ -587,13 +594,54 @@ try {
             throw 'The free Buddy did not follow the drag.'
         }
         Save-Screen 'buddy-free.png'
+        $picturePath = Join-Path $env:RUNNER_TEMP 'poni-buddy-test.png'
+        $pictureBitmap = [System.Drawing.Bitmap]::new(40, 40)
+        $pictureGraphics = [System.Drawing.Graphics]::FromImage($pictureBitmap)
+        try {
+            $pictureGraphics.Clear([System.Drawing.Color]::Lime)
+            $pictureBitmap.Save($picturePath, [System.Drawing.Imaging.ImageFormat]::Png)
+        } finally {
+            $pictureGraphics.Dispose()
+            $pictureBitmap.Dispose()
+        }
+        Find-Setting 'character buddy'
+        [System.Windows.Forms.SendKeys]::SendWait('%{DOWN}')
+        Start-Sleep -Milliseconds 500
+        [System.Windows.Forms.SendKeys]::SendWait('m{ENTER}')
+        if (!(Wait-PoniState {
+            $dialog = [CursorPosition]::FindWindowByTitle('Choose a Buddy picture')
+            $dialog -ne [IntPtr]::Zero -and [CursorPosition]::GetForegroundWindow() -eq $dialog
+        })) {
+            Save-Screen 'buddy-picker-failure.png'
+            throw 'Selecting My own picture did not open the Buddy file picker.'
+        }
+        [System.Windows.Forms.SendKeys]::SendWait('%n')
+        [System.Windows.Forms.SendKeys]::SendWait('^a' + $picturePath + '{ENTER}')
+        if (!(Wait-PoniState { (Read-PoniProfile).settings.buddy.pictures.idle.name -eq 'poni-buddy-test.png' })) {
+            Save-Screen 'buddy-picker-save-failure.png'
+            throw 'The Buddy file picker did not save the PNG.'
+        }
+        $picturePixel = [System.Drawing.Bitmap]::new(1, 1)
+        $pictureSampler = [System.Drawing.Graphics]::FromImage($picturePixel)
+        try {
+            $pictureRendered = Wait-PoniState {
+                $pictureSampler.CopyFromScreen(($free.x + 38), ($free.y + 38), 0, 0, $picturePixel.Size)
+                $pixel = $picturePixel.GetPixel(0, 0)
+                $pixel.G -ge 200 -and $pixel.R -le 60 -and $pixel.B -le 60
+            }
+        } finally {
+            $pictureSampler.Dispose()
+            $picturePixel.Dispose()
+        }
+        Save-Screen 'buddy-picture.png'
+        if (!$pictureRendered) { throw 'The imported Buddy PNG did not render at the saved position.' }
         Find-Setting 'show the buddy'
         [System.Windows.Forms.SendKeys]::SendWait(' ')
         if (!(Wait-PoniState { ![CursorPosition]::IsWindowVisible($buddyHandle) })) {
             throw 'Turning off Buddy did not hide its window.'
         }
         @{ attached_width = $buddyClient.Right; attached_height = $buddyClient.Bottom
-            moved_and_saved = $true; hidden_from_settings = $true } |
+            moved_and_saved = $true; hidden_from_settings = $true; custom_picture_rendered = $true } |
             ConvertTo-Json | Set-Content -LiteralPath (Join-Path $outputDir 'buddy-observation.json') -Encoding UTF8
         if (!$savedSettings.settings.panel.warm_night -or $savedSettings.settings.panel.warmth -ne 100) {
             throw 'The night warmth controls did not save the enabled state and strength.'

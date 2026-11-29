@@ -124,7 +124,7 @@
     ['hud', 'Keep a mark while Caps Lock is on', 'closed notch caps lock mark', 'hud-caps-mark'],
     ['hud', 'Show the keyboard language in the closed Poni', 'layout language notch code', 'hud-language-mark'],
     ['buddy', 'Show the buddy', '3d cat dog owl karakter kucing anjing burung hantu', 'buddy-enabled'],
-    ['buddy', 'Character', 'buddy cat dog owl karakter kucing', 'buddy-character'],
+    ['buddy', 'Character', 'buddy cat dog owl my own picture karakter kucing gambar', 'buddy-character'],
     ['buddy', 'Fur or feathers', 'buddy colors palette bulu warna', 'buddy-palette'],
     ['buddy', 'Where it hangs', 'buddy placement position free drag posisi', 'buddy-side'],
     ['buddy', 'Buddy size', 'buddy size scale ukuran', 'buddy-size'],
@@ -255,6 +255,12 @@
       } else if (source === 'weather-location') {
         const saved = await window.__TAURI__.core.invoke('set_weather_location', patch);
         weatherLocation = saved.weather_location;
+      } else if (source === 'buddy-picture') {
+        const command = patch.remove ? 'clear_buddy_picture' : 'choose_buddy_picture';
+        const saved = await window.__TAURI__.core.invoke(command, {kind:patch.kind});
+        if (!saved) { banner.textContent = ''; return; }
+        settings = saved;
+        broadcast();
       } else if (source === 'dayprogress') {
         const saved = await window.__TAURI__.core.invoke('set_day_schedule', patch);
         daySchedule = { wake_minute: saved.wake_minute, bed_minute: saved.bed_minute };
@@ -268,6 +274,13 @@
         const update = ['panel', 'todo', 'health', 'battery', 'live', 'shelf', 'animations', 'hourly', 'bluetooth', 'keyboard', 'buddy', 'closed_display'].includes(source) ? { [source]: patch } : patch;
         settings = await window.__TAURI__.core.invoke('set_poni_settings', { patch: update });
         broadcast();
+        if (source === 'buddy' && patch.character === 'image' && !settings.buddy.pictures?.idle) {
+          const saved = await window.__TAURI__.core.invoke('choose_buddy_picture', {kind:'idle'});
+          if (saved) {
+            settings = saved;
+            broadcast();
+          }
+        }
       }
       banner.textContent = 'Saved';
     } catch (error) {
@@ -839,12 +852,33 @@
       owl: ['Tawny brown', 'Dark', 'Snowy owl', 'Gray', 'Barn owl'],
     };
     const config = values('buddy');
-    const colors = palettes[config.character];
     toggle(controls, 'buddy-enabled', 'Show the buddy', null, 'enabled', 'buddy');
     select(controls, 'buddy-character', 'Character', null, 'character',
-      [['cat', 'Poni’s 3D cat'], ['dog', 'Poni’s 3D dog'], ['owl', 'Poni’s 3D owl']], false, 'buddy');
-    select(controls, 'buddy-palette', config.character === 'owl' ? 'Feathers' : 'Fur', null, 'palette',
-      ['ginger', 'black', 'white', 'gray', 'calico'].map((key, index) => [key, colors[index]]), false, 'buddy');
+      [['cat', 'Poni’s 3D cat'], ['dog', 'Poni’s 3D dog'], ['owl', 'Poni’s 3D owl'], ['image', 'My own picture']], false, 'buddy');
+    if (config.character === 'image') {
+      for (const [kind, title, hint] of [
+        ['idle', 'Picture', 'The 3D Buddy stays until you choose a PNG, GIF, WebP or JPEG up to 8 MB.'],
+        ['sleep', 'While it dozes (optional)', 'Without one, the picture dims and sways.'],
+      ]) {
+        const current = config.pictures?.[kind];
+        const id = 'buddy-picture-' + kind;
+        const actions = create('span', 'settings-row-actions');
+        const chooseFile = button('Choose file…', () => void change({kind}, id, 'buddy-picture'));
+        chooseFile.id = 'settings-' + id;
+        chooseFile.setAttribute('aria-label', 'Choose ' + title.toLowerCase());
+        actions.append(chooseFile);
+        if (current) {
+          const remove = button('Remove', () => void change({kind, remove:true}, id, 'buddy-picture'));
+          remove.setAttribute('aria-label', 'Remove ' + title.toLowerCase());
+          actions.append(remove);
+        }
+        row(controls, title, current?.name || hint, actions);
+      }
+    } else {
+      const colors = palettes[config.character] || palettes.cat;
+      select(controls, 'buddy-palette', config.character === 'owl' ? 'Feathers' : 'Fur', null, 'palette',
+        ['ginger', 'black', 'white', 'gray', 'calico'].map((key, index) => [key, colors[index]]), false, 'buddy');
+    }
     select(controls, 'buddy-side', 'Where it hangs', 'Choose a side of Poni or set Buddy free to drag it anywhere.', 'side',
       [['right', 'Right side of Poni'], ['center', 'Middle'], ['left', 'Left side of Poni'], ['free', 'Free']], false, 'buddy');
     range(controls, 'buddy-size', 'Size', 'size', {min:50, max:120, step:2, unit:'px', spokenUnit:'pixels', source:'buddy'});

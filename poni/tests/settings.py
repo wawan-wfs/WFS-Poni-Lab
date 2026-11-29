@@ -89,6 +89,17 @@ FIXTURE = """
       }
       if (command === 'get_poni_settings') return settings;
       if (command === 'buddy_frame') return {visible:true,x:120,y:55,sleeping:false,music:false};
+      if (command === 'choose_buddy_picture' || command === 'clear_buddy_picture') {
+        settings.buddy.pictures ??= {};
+        settings.buddy.pictures[args.kind] = command === 'clear_buddy_picture' ? null :
+          {id:args.kind, name:args.kind + '.gif', mime:'image/gif'};
+        save(settings);
+        bus.postMessage({name:'poni-settings-changed',payload:settings});
+        return settings;
+      }
+      if (command === 'buddy_picture') {
+        return Uint8Array.from(atob('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'), c => c.charCodeAt(0));
+      }
       if (command === 'buddy_open_chat' || command === 'drag_buddy') {
         const actions = JSON.parse(localStorage.getItem('test-buddy-actions') || '[]');
         localStorage.setItem('test-buddy-actions', JSON.stringify([...actions, args.phase || 'chat']));
@@ -886,6 +897,28 @@ def test_buddy(page):
     avatar.wait_for_function("JSON.parse(localStorage.getItem('test-buddy-actions')).slice(-2).join(',') === 'start,finish'")
     settings.locator('#settings-buddy-opacity').press('Home')
     expect(canvas).to_have_css('opacity', '0.2')
+    settings.locator('#settings-buddy-character').select_option('image')
+    expect(settings.get_by_text('idle.gif')).to_be_visible()
+    expect(body).to_have_attribute('data-character', 'image')
+    photo = avatar.locator('#buddy-picture')
+    expect(photo).to_be_visible()
+    expect(canvas).to_be_hidden()
+    avatar.wait_for_function("document.querySelector('#buddy-picture').naturalWidth === 1")
+    expect(photo).to_have_css('opacity', '0.2')
+    initial_url = photo.get_attribute('src')
+    settings.get_by_role('button', name='Choose while it dozes (optional)', exact=True).click()
+    expect(settings.get_by_text('sleep.gif')).to_be_visible()
+    expect(photo).not_to_have_attribute('src', initial_url)
+    sleeping_url = photo.get_attribute('src')
+    avatar.evaluate("window.testBuddyFrame({visible:true,x:120,y:80,sleeping:false,music:false})")
+    expect(photo).not_to_have_attribute('src', sleeping_url)
+    avatar.evaluate("window.testBuddyFrame({visible:true,x:120,y:80,sleeping:true,music:false})")
+    expect(avatar.locator('#buddy-sleep')).to_be_visible()
+    expect(photo).to_have_attribute('src', sleeping_url)
+    settings.get_by_role('button', name='Remove picture', exact=True).click()
+    expect(body).to_have_attribute('data-character', 'cat')
+    expect(photo).to_be_hidden()
+    expect(canvas).to_be_visible()
     settings.locator('#settings-buddy-chat').uncheck()
     settings.locator('#settings-buddy-enabled').uncheck()
     expect(avatar.get_by_role('button', name='Move Buddy')).to_be_hidden()
