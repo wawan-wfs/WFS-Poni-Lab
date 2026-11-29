@@ -317,7 +317,8 @@ try {
         }
         [System.Windows.Forms.SendKeys]::SendWait('%n')
         Set-Clipboard -Value $picturePath
-        [System.Windows.Forms.SendKeys]::SendWait('^a^v')
+        [System.Windows.Forms.SendKeys]::SendWait('^a')
+        [System.Windows.Forms.SendKeys]::SendWait('^v')
         Start-Sleep -Milliseconds 250
         [System.Windows.Forms.SendKeys]::SendWait('{ENTER}')
         if (!(Wait-PoniState { (Read-PoniProfile).settings.buddy.pictures.idle.name -eq 'poni-buddy-test.png' })) {
@@ -489,7 +490,8 @@ try {
 
         Find-Setting 'snooze poni'
         Set-Clipboard -Value 'Alt+Shift+P'
-        [System.Windows.Forms.SendKeys]::SendWait('^a^v')
+        [System.Windows.Forms.SendKeys]::SendWait('^a')
+        [System.Windows.Forms.SendKeys]::SendWait('^v')
         Start-Sleep -Milliseconds 250
         [System.Windows.Forms.SendKeys]::SendWait('{ENTER}')
         if (!(Wait-PoniState { (Read-PoniProfile).settings.shortcuts.snooze -eq 'Alt+Shift+P' })) {
