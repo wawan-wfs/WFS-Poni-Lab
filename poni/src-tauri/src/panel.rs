@@ -182,6 +182,7 @@ pub(super) struct Presentation {
     pub(super) open: bool,
     pub(super) tall: bool,
     pub(super) alert: bool,
+    pub(super) alert_height: u16,
     pub(super) brief_reveal: bool,
     pub(super) tucked: bool,
     pub(super) forced: bool,
@@ -506,7 +507,7 @@ impl Preferences {
         }
         if !state.open && state.alert {
             dimensions.0 = dimensions.0.max(320);
-            dimensions.1 += 44;
+            dimensions.1 += state.alert_height.clamp(44, 56);
         }
         let cursor = window.cursor_position().ok();
         let monitor = self.monitor(window, state.open || state.move_preview.is_some(), cursor);

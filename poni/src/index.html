@@ -80,7 +80,11 @@
       <button type="button" data-media="next" aria-label="Next track">⏭</button>
     </div>
     <div id="music-peek" class="todo-reminder music-peek" role="status" hidden><span></span></div>
-    <div id="closed-song" class="todo-reminder closed-song" hidden><span dir="auto"><i></i></span><small class="closed-lyrics"></small></div>
+    <div id="closed-song" class="todo-reminder closed-song" hidden>
+      <span dir="auto"><i></i></span>
+      <small class="closed-lyrics" dir="auto"></small>
+      <small id="closed-lyric-extra" class="lyric-alternate" dir="auto" hidden></small>
+    </div>
     <div id="todo-reminder" class="todo-reminder" aria-label="Due task" hidden>
       <span id="todo-reminder-text" role="status"></span>
       <button type="button" id="todo-reminder-complete">Done</button>

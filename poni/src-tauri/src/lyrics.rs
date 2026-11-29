@@ -30,6 +30,10 @@ pub(super) struct Lyrics {
     lines: Vec<(u64, String)>,
     plain: Option<String>,
     instrumental: bool,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    romanized: Vec<Option<String>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    plain_romanized: Option<String>,
 }
 
 fn timestamp(tag: &str) -> Option<u64> {
@@ -181,14 +185,39 @@ pub(super) async fn lookup_lyrics(track: Track) -> Result<Option<Lyrics>, String
             .map_err(|_| "LRCLIB is unavailable")?;
         result = select(read::<Vec<Entry>>(response).await?, &track);
     }
-    Ok(result.map(|entry| Lyrics {
-        lines: entry
+    Ok(result.map(|entry| {
+        use super::lyrics_romanization::{contains_kana, romanize};
+        let japanese = contains_kana(&track.title)
+            || contains_kana(&track.artist)
+            || entry.synced_lyrics.as_deref().is_some_and(contains_kana)
+            || entry.plain_lyrics.as_deref().is_some_and(contains_kana);
+        let lines = entry
             .synced_lyrics
             .as_deref()
             .map(synced)
-            .unwrap_or_default(),
-        plain: entry.plain_lyrics,
-        instrumental: entry.instrumental,
+            .unwrap_or_default();
+        let mut romanized: Vec<Option<String>> = lines
+            .iter()
+            .map(|(_, line)| romanize(line, japanese))
+            .collect();
+        if romanized.iter().all(Option::is_none) {
+            romanized.clear();
+        }
+        let plain_romanized = if lines.is_empty() {
+            entry
+                .plain_lyrics
+                .as_deref()
+                .and_then(|plain| romanize(plain, japanese))
+        } else {
+            None
+        };
+        Lyrics {
+            lines,
+            plain: entry.plain_lyrics,
+            instrumental: entry.instrumental,
+            romanized,
+            plain_romanized,
+        }
     }))
 }
 

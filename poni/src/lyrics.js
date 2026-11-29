@@ -11,14 +11,17 @@
   const art = inline.querySelector('img');
   const strip = document.querySelector('#closed-song');
   const stripTitle = strip.firstElementChild;
-  const stripLine = strip.lastElementChild;
+  const stripLine = strip.querySelector('.closed-lyrics');
+  const stripExtra = strip.querySelector('#closed-lyric-extra');
   const surface = document.querySelector('#surface');
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const measure = document.createElement('canvas').getContext('2d');
   const cache = new Map();
   const marquees = new WeakMap();
+  const noLines = [];
   let activeEntry;
   let rendered;
+  let adapted;
   let activeIndex = -1;
   let measured;
   let followed = 0;
@@ -61,6 +64,23 @@
     return lower - 1;
   }
 
+  function lyricView(source, preferences) {
+    if (!source) return null;
+    const replace = preferences.lyrics_script === 'romanized';
+    const accompany = !replace && preferences.lyrics_extra === 'romanized';
+    if (adapted?.source === source && adapted.replace === replace && adapted.accompany === accompany) return adapted;
+    const romanized = source.romanized || noLines;
+    const lines = (replace || accompany) && romanized.length
+      ? source.lines.map(([at, line], index) => [
+        at, replace ? romanized[index] || line : line, accompany ? romanized[index] : null,
+      ])
+      : source.lines;
+    const plain = replace ? source.plain_romanized || source.plain : source.plain;
+    adapted = {source, replace, accompany, lines, plain, hasExtra:accompany && romanized.some(Boolean),
+      plainExtra:accompany && plain && source.plain_romanized};
+    return adapted;
+  }
+
   function text(node, value) {
     const content = node.firstElementChild || node;
     if (content.textContent !== value) content.textContent = value;
@@ -77,17 +97,20 @@
     return measure.measureText(value).width;
   }
 
-  function widthFor(lines, index, position, preferences) {
+  function widthFor(view, index, position, preferences) {
+    const {lines, hasExtra} = view;
     const inside = preferences.lyrics_layout === 'inline';
     const mainFont = font(inside ? inlineLineBox : stripLine);
-    const second = inside ? preferences.lyrics_second : 'none';
-    const subFont = second !== 'none' ? font(inlineSecondBox) : '';
+    const second = hasExtra ? 'romanized' : inside ? preferences.lyrics_second : 'none';
+    const subFont = second !== 'none' ? font(inside ? inlineSecondBox : stripExtra) : '';
     const key = JSON.stringify([inside, mainFont, subFont, second, preferences.lyrics_width, preferences.lyrics_long_lines]);
     if (measured?.lines !== lines || measured.key !== key) {
       const clockWidth = second === 'time' ? widthOf('00:00 PM', subFont) : 0;
       let widest = 0;
-      const widths = lines.map(([, line], index) => {
-        const subWidth = second === 'next' ? widthOf(lines[index + 1]?.[1] || '', subFont) : clockWidth;
+      const widths = lines.map(([, line, extra], index) => {
+        let subWidth = clockWidth;
+        if (extra) subWidth = widthOf(extra, subFont);
+        else if (second === 'next') subWidth = widthOf(lines[index + 1]?.[1] || '', subFont);
         const width = Math.max(widthOf(line, mainFont), subWidth);
         widest = Math.max(widest, width);
         return width;
@@ -134,7 +157,20 @@
     list.scrollTop = row.offsetTop - (list.clientHeight - row.offsetHeight) / 2;
   }
 
-  function renderHome(entry, index, position, duration, playing) {
+  function appendRow(line, extra) {
+    const row = document.createElement('p');
+    row.textContent = line;
+    if (extra && extra !== line) {
+      const label = document.createElement('small');
+      label.className = 'lyric-alternate';
+      label.dir = 'auto';
+      label.textContent = extra;
+      row.append(label);
+    }
+    list.append(row);
+  }
+
+  function renderHome(entry, view, index, position, duration, playing) {
     if (!entry) {
       status.textContent = 'Play a track with a title and artist to see lyrics.';
       list.replaceChildren();
@@ -147,19 +183,17 @@
     else if (entry.result.instrumental) status.textContent = 'Instrumental';
     else if (entry.result.lines.length) status.textContent = 'Synced lyrics';
     else status.textContent = entry.result.plain ? 'Not timed' : 'Lyrics are unavailable for this track.';
-    if (rendered !== entry.result) {
-      rendered = entry.result;
+    if (rendered !== view) {
+      rendered = view;
       activeIndex = -1;
       list.replaceChildren();
-      const lyrics = entry.result;
-      if (lyrics?.lines.length) {
-        for (const [, line] of lyrics.lines) {
-          const row = document.createElement('p');
-          row.textContent = line;
-          list.append(row);
-        }
-      } else if (lyrics?.plain) {
-        list.textContent = lyrics.plain;
+      if (view?.lines.length) {
+        for (const [, line, extra] of view.lines) appendRow(line, extra);
+      } else if (view?.plainExtra) {
+        const extras = view.plainExtra.split('\n');
+        view.plain.split('\n').forEach((line, i) => appendRow(line, extras[i]));
+      } else if (view?.plain) {
+        list.textContent = view.plain;
       }
     }
     if (index !== activeIndex) {
@@ -193,14 +227,20 @@
       const needLyrics = preferences.lyrics_enabled && (showHome || showClosedLyrics);
       const entry = needLyrics && media?.title && media.artist ? lookup(media) : null;
       if (entry) activeEntry = entry;
-      const lines = entry?.result?.lines || [];
+      const view = lyricView(entry?.result, preferences);
+      const lines = view?.lines || noLines;
       const index = position == null ? -1 : indexAt(lines, position);
-      if (showHome) renderHome(entry, index, position, media?.duration_ms, playing);
+      if (showHome) renderHome(entry, view, index, position, media?.duration_ms, playing);
 
       const line = showClosedLyrics && position != null ? (lines[index]?.[1] || '') : '';
+      const extra = line && lines[index]?.[2];
       const inlineLine = preferences.lyrics_layout === 'inline' ? line : '';
-      const secondary = inlineLine && (preferences.lyrics_second === 'time' ? clock :
-        preferences.lyrics_second === 'next' ? lines[index + 1]?.[1] : '');
+      let secondary = '';
+      if (inlineLine) {
+        if (view.hasExtra) secondary = extra;
+        else if (preferences.lyrics_second === 'time') secondary = clock;
+        else if (preferences.lyrics_second === 'next') secondary = lines[index + 1]?.[1];
+      }
       const title = available && playing && (mode === 'song' || mode === 'both')
         ? [media.title, media.artist].filter(Boolean).join(' — ') : '';
       text(inlineLineBox, inlineLine);
@@ -214,11 +254,15 @@
       }
       text(stripTitle, title);
       text(stripLine, inlineLine ? '' : line);
+      text(stripExtra, !inlineLine && extra ? extra : '');
       const wasHidden = strip.hidden;
+      const wasTall = strip.classList.contains('with-romanization');
+      const tall = !stripTitle.hidden && !stripLine.hidden && !stripExtra.hidden;
+      strip.classList.toggle('with-romanization', tall);
       strip.hidden = stripTitle.hidden && stripLine.hidden;
       let width = title ? Math.min(preferences.panel.width + 300, widthOf(title, font(stripTitle)) + 48) : 0;
       if (line || (showClosedLyrics && lines.length && position != null && preferences.lyrics_width === 'line')) {
-        width = Math.max(width, widthFor(lines, index, position, preferences));
+        width = Math.max(width, widthFor(view, index, position, preferences));
       } else {
         followed = 0;
       }
@@ -231,7 +275,7 @@
       scrollOverflow(inlineLineBox, scrollInline, lineKey, remaining);
       scrollOverflow(inlineSecondBox, scrollInline, lineKey, remaining);
       scrollOverflow(stripTitle, motion && !strip.hidden, media?.track_id);
-      return {width: Math.min(560, Math.ceil(width)), stripChanged: wasHidden !== strip.hidden};
+      return {width: Math.min(560, Math.ceil(width)), stripChanged: wasHidden !== strip.hidden || wasTall !== tall};
     },
   };
 })();

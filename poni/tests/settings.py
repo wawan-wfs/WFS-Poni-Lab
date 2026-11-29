@@ -14,6 +14,7 @@ FIXTURE = """
   const defaults = {
     lyrics_enabled:false, home_lyrics:false, closed_song:'off', lyrics_layout:'under', lyrics_second:'none', lyrics_size:'normal', lyrics_bold:true, lyrics_art_bg:0,
     lyrics_width:'steady', lyrics_long_lines:'widen',
+    lyrics_script:'original', lyrics_extra:'off',
     notification_history:true, notification_days:3, notification_max:200,
     user_name:'', closed_display:{mode:'time',size:'normal',bold:false,left:'none',right:'none'},
     weather_enabled:true, weather_unit:'metric',
@@ -277,6 +278,13 @@ FIXTURE = """
         tracks.push(args.track);
         localStorage.setItem('test-lyrics-lookups', JSON.stringify(tracks));
         if (args.track.title === 'Unavailable') throw new Error('LRCLIB is unavailable');
+        if (args.track.title === 'Romanization fixture') return {
+          instrumental:false, plain:null, lines:[[0,'안녕하세요'], [18000,'English only']],
+          romanized:['annyeonghaseyo', null],
+        };
+        if (args.track.title === 'Plain fixture') return {
+          instrumental:false, lines:[], plain:'你好\\nEnglish only', plain_romanized:'ni hao\\nEnglish only',
+        };
         return {instrumental:false, plain:null, lines:[[0,'First <line>'], [7000,'Second line'], [18000,'Last line'], [27000,'Wide text '.repeat(15)]]};
       }
       if (command === 'media_control') { localStorage.setItem('test-media-control', args.action); return; }
@@ -954,7 +962,7 @@ def test_lyrics_settings(page):
     expect(page.locator('#closed-lyric')).to_contain_text('Second line')
     expect(page.locator('#closed-lyric small')).to_have_text('Last line')
     expect(page.locator('#closed-lyric')).to_have_css('font-size', '14px')
-    expect(page.locator('#closed-song small')).to_be_hidden()
+    expect(page.locator('#closed-song .closed-lyrics')).to_be_hidden()
     settings.locator('#settings-lyrics-art-bg').press('End')
     expect(page.locator('#closed-lyric img')).to_be_visible()
     expect(page.locator('#closed-lyric img')).to_have_css('opacity', '0.55')
@@ -991,6 +999,45 @@ def test_lyrics_settings(page):
     page.evaluate('if (open.hidden) window.testShortcut()')
     expect(home.get_by_text('LRCLIB is unavailable', exact=False)).to_be_visible()
     assert page.evaluate("JSON.parse(localStorage.getItem('test-lyrics-lookups')).length") == 2
+
+    def track(title):
+        page.evaluate("""async title => {
+          const next = {...mediaSnapshot, title, track_id:title, position_ms:8000};
+          localStorage.setItem('test-current-media', JSON.stringify(next));
+          await refreshMedia();
+        }""", title)
+
+    track('Romanization fixture')
+    script = settings.locator('#settings-lyrics-script')
+    extra = settings.locator('#settings-lyrics-extra')
+    expect(script).to_have_value('original')
+    expect(extra).to_have_value('off')
+    expect(home.locator('[aria-current="true"]')).to_have_text('안녕하세요')
+    extra.select_option('romanized')
+    expect(home.locator('[aria-current="true"] small')).to_have_text('annyeonghaseyo')
+    settings.locator('#settings-lyrics-layout').select_option('under')
+    page.evaluate('if (!open.hidden) window.testShortcut()')
+    expect(page.locator('#closed-song .closed-lyrics')).to_have_text('안녕하세요')
+    expect(page.locator('#closed-lyric-extra')).to_have_text('annyeonghaseyo')
+    page.wait_for_function("JSON.parse(sessionStorage.getItem('test-panel-state')).alertHeight === 56")
+    settings.locator('#settings-lyrics-layout').select_option('inline')
+    expect(page.locator('#closed-lyric small')).to_have_text('annyeonghaseyo')
+    expect(page.locator('#closed-lyric-extra')).to_be_hidden()
+    page.wait_for_function("JSON.parse(sessionStorage.getItem('test-panel-state')).alertHeight === 44")
+    script.select_option('romanized')
+    expect(page.locator('#closed-lyric')).to_have_text('annyeonghaseyo')
+    expect(page.locator('#closed-lyric small')).to_be_hidden()
+    seek(18000)
+    expect(page.locator('#closed-lyric')).to_have_text('English only')
+
+    script.select_option('original')
+    page.evaluate('if (open.hidden) window.testShortcut()')
+    track('Plain fixture')
+    expect(home.get_by_text('Not timed')).to_be_visible()
+    expect(home.locator('p small')).to_have_text('ni hao')
+    script.select_option('romanized')
+    expect(home.locator('div')).to_have_text('ni hao English only')
+    expect(home.locator('p small')).to_have_count(0)
     popup.close()
 
 

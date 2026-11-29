@@ -35,6 +35,7 @@ mod health;
 mod ics_import;
 mod keyboard;
 mod lyrics;
+mod lyrics_romanization;
 mod media_artwork;
 mod notes;
 mod notifs;
@@ -1449,6 +1450,7 @@ fn set_panel_open(
     open: bool,
     tall: bool,
     task_alert: Option<bool>,
+    alert_height: Option<u16>,
     brief_reveal: Option<bool>,
     tucked: Option<bool>,
     content_width: Option<u16>,
@@ -1472,6 +1474,7 @@ fn set_panel_open(
     state.presentation.open = open;
     state.presentation.tall = tall;
     state.presentation.alert = task_alert.unwrap_or(false);
+    state.presentation.alert_height = alert_height.unwrap_or(44);
     state.presentation.brief_reveal = brief_reveal.unwrap_or(false);
     state.presentation.tucked = tucked.unwrap_or(false);
     state.presentation.content_width = content_width.unwrap_or(0).min(560);

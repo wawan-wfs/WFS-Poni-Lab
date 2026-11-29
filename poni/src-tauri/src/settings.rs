@@ -334,6 +334,22 @@ enum LyricSecond {
 
 #[derive(Clone, Copy, Default, Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
+enum LyricScript {
+    #[default]
+    Original,
+    Romanized,
+}
+
+#[derive(Clone, Copy, Default, Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+enum LyricExtra {
+    #[default]
+    Off,
+    Romanized,
+}
+
+#[derive(Clone, Copy, Default, Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
 enum LyricSize {
     Small,
     #[default]
@@ -351,6 +367,8 @@ pub(super) struct PoniSettings {
     lyrics_width: LyricWidth,
     lyrics_long_lines: LyricLongLines,
     lyrics_second: LyricSecond,
+    lyrics_script: LyricScript,
+    lyrics_extra: LyricExtra,
     lyrics_size: LyricSize,
     lyrics_bold: bool,
     lyrics_art_bg: u8,
@@ -413,6 +431,8 @@ impl Default for PoniSettings {
             lyrics_width: LyricWidth::default(),
             lyrics_long_lines: LyricLongLines::default(),
             lyrics_second: LyricSecond::default(),
+            lyrics_script: LyricScript::default(),
+            lyrics_extra: LyricExtra::default(),
             lyrics_size: LyricSize::default(),
             lyrics_bold: true,
             lyrics_art_bg: 0,
@@ -476,6 +496,8 @@ pub(super) struct SettingsPatch {
     lyrics_width: Option<LyricWidth>,
     lyrics_long_lines: Option<LyricLongLines>,
     lyrics_second: Option<LyricSecond>,
+    lyrics_script: Option<LyricScript>,
+    lyrics_extra: Option<LyricExtra>,
     lyrics_size: Option<LyricSize>,
     lyrics_bold: Option<bool>,
     lyrics_art_bg: Option<u8>,
@@ -601,6 +623,8 @@ impl PoniSettings {
         self.lyrics_width = patch.lyrics_width.unwrap_or(self.lyrics_width);
         self.lyrics_long_lines = patch.lyrics_long_lines.unwrap_or(self.lyrics_long_lines);
         self.lyrics_second = patch.lyrics_second.unwrap_or(self.lyrics_second);
+        self.lyrics_script = patch.lyrics_script.unwrap_or(self.lyrics_script);
+        self.lyrics_extra = patch.lyrics_extra.unwrap_or(self.lyrics_extra);
         self.lyrics_size = patch.lyrics_size.unwrap_or(self.lyrics_size);
         self.lyrics_bold = patch.lyrics_bold.unwrap_or(self.lyrics_bold);
         self.lyrics_art_bg = patch.lyrics_art_bg.unwrap_or(self.lyrics_art_bg);
