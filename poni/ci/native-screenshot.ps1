@@ -375,6 +375,16 @@ try {
             custom_picture_rendered = $true; screenshot_setting_followed = $true } |
             ConvertTo-Json | Set-Content -LiteralPath (Join-Path $outputDir 'buddy-observation.json') -Encoding UTF8
 
+        $afterPicker = [CursorPosition+Rect]::new()
+        if ([CursorPosition]::GetClientRect($mainHandle, [ref]$afterPicker) -and $afterPicker.Bottom -gt 100) {
+            Press-PoniShortcut
+            if (!(Wait-PoniState {
+                $client = [CursorPosition+Rect]::new()
+                [CursorPosition]::GetClientRect($mainHandle, [ref]$client) -and $client.Bottom -le 100
+            })) {
+                throw 'Could not close the notch after the Buddy file picker.'
+            }
+        }
         $closedRect = [CursorPosition+Rect]::new()
         if (![CursorPosition]::GetWindowRect($mainHandle, [ref]$closedRect)) { throw 'Could not inspect the closed notch.' }
         Find-Setting 'closed notch width'
