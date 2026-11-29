@@ -112,7 +112,7 @@ Jumlah pada tabel meliputi kontrol standar. Kolom terakhir merangkum aksi tambah
 | Poni | Wallpaper | 4 | 1 | Pilih file gambar/video, nyalakan/matikan wallpaper, lepas file, dan tampilkan status. **Rust:** Belum tersedia. |
 | Features | Dashboard | 0 | 0 + halaman | Pilih empat slot widget; tambah aplikasi/file, tambah folder dan hapus entri launcher. Daftar Quick toggles pada Settings berupa petunjuk; kontrol ada di notch. **Rust:** Empat slot dan beberapa widget tersedia pada Dashboard, katalog dan launcher masih berbeda. |
 | Features | Todo | 3 | 1 | Sinkron Microsoft To Do/Google Tasks, masuk/keluar, pilih list, sinyal status dan sync now. **Rust:** Tidak terlihat dalam build asli ini karena TODO_SYNC_READY=false. Todo lokal ada, bidang setelan keterlambatan/snooze/Trash belum tersedia. |
-| Features | Media | 19 | 3 | Simpan/hapus password VLC, tes status sambungan sesuai kondisi; pilih isi di bawah notch (off/lirik/judul/keduanya). **Rust:** Media dasar dan lookup lirik LRCLIB tersedia. Home dan notch tertutup dapat menampilkan lirik. VLC, lebar lirik dinamis, romanisasi dan terjemahan masih perlu dibuat. |
+| Features | Media | 19 | 3 | Simpan/hapus password VLC, tes status sambungan sesuai kondisi; pilih isi di bawah notch (off/lirik/judul/keduanya). **Rust:** Media dan lirik LRCLIB tersedia. Notch tertutup mendukung lebar per lagu atau per baris, dengan pilihan gulir untuk lirik Inside. VLC, romanisasi dan terjemahan masih perlu dibuat. |
 | Features | Calendar | 3 | 0 + halaman | Kelola feed iCal (.ics): nama, warna, URL, tambah/hapus dan muat ulang; kelola acara lokal: judul, mulai, durasi, ulang, lokasi/tautan rapat, tambah/hapus. **Rust:** Acara lokal kalender tersedia pada tab Calendar. Sambungan Google/Outlook/iCloud dan pemicu rapat belum setara. |
 | Features | Weather | 0 | 0 + halaman | Hidupkan cuaca; cari/pilih kota; deteksi posisi sekali atas klik pengguna dan buka izin lokasi bila diperlukan; satuan °C/km/h atau °F/mph. **Rust:** Cari/pilih kota dan prakiraan Open-Meteo tersedia; sensor/lokasi Windows, sakelar dan satuan alternatif belum tersedia pada baseline. |
 | Features | Prayer Times | 0 | 0 + halaman | Aktifkan pengingat; pilih kota, gunakan kota Weather, deteksi lokasi, pilih/reset kabupaten Kemenag ketika cocok; metode dan mazhab Asr; koreksi Hijriah; pilih lama hitung mundur, suara dan enam kejadian; adhan default/Subuh (pilih/tes/hapus), aktifkan, volume, jedakan media. **Rust:** Lokasi/metode/Asr dan jadwal ada di Prayer, koreksi Hijriah di Calendar. Pengingat/adhan dan penyedia Kemenag resmi belum tersedia. |
@@ -301,10 +301,10 @@ Jumlah pada tabel meliputi kontrol standar. Kolom terakhir merangkum aksi tambah
 | VLC web interface / `vlcWeb` | sakelar | Belum ada. |
 | Web interface port / `vlcPort` | angka | Belum ada. |
 | Lyrics / `lyricsEnabled` | sakelar | Tersedia. Home menampilkan lirik LRCLIB dengan penyorotan baris bertimestamp atau gulir untuk teks tanpa waktu. |
-| Where the current line shows / `lyricsLayout` | pilihan | Padanan sebagian. Baris aktif dapat ditempatkan di dalam atau di bawah notch dengan ukuran tetap. |
+| Where the current line shows / `lyricsLayout` | pilihan | Padanan sebagian. Baris aktif dapat ditempatkan di dalam atau di bawah notch. |
 | Second line inside / `lyricsSecondLine` | pilihan | Padanan sebagian. Opsi baris berikut dan jam tersedia. |
-| Long lines inside / `lyricsLongLines` | pilihan | Belum ada. |
-| Lyrics width / `lyricsWidth` | pilihan | Belum ada. |
+| Long lines inside / `lyricsLongLines` | pilihan | Padanan sebagian. Inside dapat melebar atau menggulir teks yang melebihi lebar tersedia. |
+| Lyrics width / `lyricsWidth` | pilihan | Padanan sebagian. Lebar mengikuti baris terpanjang atau menyesuaikan baris aktif dan baris berikutnya. |
 | Lyrics text size / `lyricsTextSize` | pilihan | Tersedia. Tiga ukuran berlaku di notch tertutup. |
 | Bold lyrics / `lyricsBold` | sakelar | Tersedia. Berlaku pada baris aktif di notch tertutup. |
 | Album art behind the lyrics / `lyricsArtBg` | slider | Padanan sebagian. Mengatur intensitas sampul dari sesi media Windows untuk mode Inside. |

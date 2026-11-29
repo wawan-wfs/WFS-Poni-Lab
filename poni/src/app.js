@@ -50,6 +50,8 @@ let weatherLoadedAt = 0;
 let weatherPending = false;
 let weatherError = '';
 let closedWidth = 0;
+let closedContentWidth = 0;
+let closedLyricsWidth = 0;
 let greetingTimer;
 let nextGreetingCheck = Date.now() + 4000;
 let lastGreetingDay = null;
@@ -105,7 +107,8 @@ let preferences = {
   user_name: '', closed_display: closedDisplay.defaults,
   clock_format: 'region', clock_with_activities: true, header_clock: true, open_on_hover: true,
   media_enabled: true, music_progress: true, color_glow: true,
-  lyrics_enabled:false, home_lyrics:false, closed_song:'off', lyrics_layout:'under', lyrics_second:'none', lyrics_size:'normal', lyrics_bold:true, lyrics_art_bg:0,
+  lyrics_enabled:false, home_lyrics:false, closed_song:'off', lyrics_layout:'under', lyrics_second:'none',
+  lyrics_width:'steady', lyrics_long_lines:'widen', lyrics_size:'normal', lyrics_bold:true, lyrics_art_bg:0,
   weather_enabled: true, weather_unit: 'metric',
   keyboard: { enabled:true, lock_keys:true, input_language:true, caps_mark:false, language_mark:false },
   buddy: { enabled:false },
@@ -605,8 +608,18 @@ function renderLyrics() {
     musicPeek.hidden && !closed.classList.contains('battery-alert') && !currentLive?.keyboard &&
     (!currentLive || currentLive.tab === 'home');
   const homeVisible = !open.hidden && activePage === 'home';
-  if (window.poniLyrics.update(preferences, mediaSnapshot, mediaPosition(), closed.querySelector('time').textContent, available, homeVisible, artworkUrl)
-      && open.hidden) updatePanelSize(false);
+  const result = window.poniLyrics.update(preferences, mediaSnapshot, mediaPosition(),
+    closed.querySelector('time').textContent, available, homeVisible, artworkUrl);
+  closedLyricsWidth = result.width;
+  if ((syncClosedWidth() || result.stripChanged) && open.hidden) updatePanelSize(false);
+}
+
+function syncClosedWidth() {
+  const width = Math.max(closedContentWidth, closedLyricsWidth);
+  if (width === closedWidth) return false;
+  closedWidth = width;
+  surface.style.setProperty('--notch-width', `${width}px`);
+  return true;
 }
 
 window.poniLyrics.onChange = renderLyrics;
@@ -945,12 +958,8 @@ function renderClosedDisplay(now) {
   const centerWidth = closedClock.hidden ? 0 : closedClock.scrollWidth;
   const summaryWidth = currentLive?.tab === 'system' ? liveTitle.scrollWidth + liveTime.scrollWidth + 52 + capSpace + languageSpace : 0;
   const centerWithMarks = centerWidth + 24 + 2 * Math.max(capSpace, languageSpace);
-  const width = Math.min(560, Math.ceil(Math.max(panel.width, centerWithMarks, summaryWidth) + 2 * stableSide));
-  surface.style.setProperty('--notch-width', `${width}px`);
-  if (closedWidth !== width) {
-    closedWidth = width;
-    updatePanelSize(false);
-  }
+  closedContentWidth = Math.min(560, Math.ceil(Math.max(panel.width, centerWithMarks, summaryWidth) + 2 * stableSide));
+  if (syncClosedWidth() && open.hidden) updatePanelSize(false);
 }
 
 async function sampleKeyboard() {

@@ -177,6 +177,8 @@
     ['media', 'Under the closed Poni', 'lyrics track title artist lirik judul lagu', 'closed-song'],
     ['media', 'Where the current line shows', 'lyric layout inside under lirik', 'lyrics-layout'],
     ['media', 'Second line inside', 'next lyric line time baris berikutnya', 'lyrics-second'],
+    ['media', 'Long lines inside', 'lyrics wide scroll long text lirik panjang', 'lyrics-long-lines'],
+    ['media', 'Lyrics width', 'lyrics steady follow each line lebar lirik ikut baris', 'lyrics-width'],
     ['media', 'Lyrics text size', 'lyric text small large ukuran lirik', 'lyrics-size'],
     ['media', 'Bold lyrics', 'lyric text weight tebal lirik', 'lyrics-bold'],
     ['media', 'Album art behind the lyrics', 'lyrics art background sampul lirik', 'lyrics-art-bg'],
@@ -1000,6 +1002,10 @@
       [['under','Under the closed Poni'], ['inline','Inside the closed Poni']], !settings.lyrics_enabled);
     select(lyrics, 'lyrics-second', 'Second line inside', null, 'lyrics_second',
       [['none','Nothing'], ['next','The next line'], ['time','The time']], !settings.lyrics_enabled || !inline);
+    select(lyrics, 'lyrics-long-lines', 'Long lines inside', null, 'lyrics_long_lines',
+      [['widen','Widen Poni to fit'], ['scroll','Keep the width and scroll the text']], !settings.lyrics_enabled || !inline);
+    select(lyrics, 'lyrics-width', 'Lyrics width', null, 'lyrics_width',
+      [['steady','One width per song (steady)'], ['line','Follows each line']], !settings.lyrics_enabled);
     select(lyrics, 'lyrics-size', 'Lyrics text size', null, 'lyrics_size',
       [['small','Small'], ['normal','Normal'], ['large','Large']], !settings.lyrics_enabled);
     toggle(lyrics, 'lyrics-bold', 'Bold lyrics', null, 'lyrics_bold', undefined, !settings.lyrics_enabled);

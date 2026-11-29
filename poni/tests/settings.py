@@ -13,6 +13,7 @@ FIXTURE = """
 (() => {
   const defaults = {
     lyrics_enabled:false, home_lyrics:false, closed_song:'off', lyrics_layout:'under', lyrics_second:'none', lyrics_size:'normal', lyrics_bold:true, lyrics_art_bg:0,
+    lyrics_width:'steady', lyrics_long_lines:'widen',
     notification_history:true, notification_days:3, notification_max:200,
     user_name:'', closed_display:{mode:'time',size:'normal',bold:false,left:'none',right:'none'},
     weather_enabled:true, weather_unit:'metric',
@@ -276,7 +277,7 @@ FIXTURE = """
         tracks.push(args.track);
         localStorage.setItem('test-lyrics-lookups', JSON.stringify(tracks));
         if (args.track.title === 'Unavailable') throw new Error('LRCLIB is unavailable');
-        return {instrumental:false, plain:null, lines:[[0,'First <line>'], [7000,'Second line'], [18000,'Last line']]};
+        return {instrumental:false, plain:null, lines:[[0,'First <line>'], [7000,'Second line'], [18000,'Last line'], [27000,'Wide text '.repeat(15)]]};
       }
       if (command === 'media_control') { localStorage.setItem('test-media-control', args.action); return; }
       if (command === 'system_snapshot') return {cpu_percent:32.5, memory_used:3000, memory_total:8000,
@@ -900,6 +901,16 @@ def test_keyboard_hud(page):
 
 
 def test_lyrics_settings(page):
+    def seek(position):
+        page.evaluate("""position => {
+          const media = JSON.parse(localStorage.getItem('test-current-media'));
+          Object.assign(media, {position_ms:position, playback_rate:0.01});
+          localStorage.setItem('test-current-media', JSON.stringify(media));
+          mediaSnapshot = media;
+          mediaSampleAt = Date.now();
+          renderLyrics();
+        }""", position)
+
     page.evaluate("""() => {
       const cover = document.createElement('canvas');
       cover.width = cover.height = 2;
@@ -928,13 +939,14 @@ def test_lyrics_settings(page):
     assert page.evaluate("JSON.parse(localStorage.getItem('test-lyrics-lookups'))") == [
         {'title':'Fixture track', 'artist':'Fixture artist', 'album':'Fixture album', 'durationMs':30000}
     ]
-    page.evaluate("""() => { mediaSnapshot.position_ms = 18000; mediaSampleAt = Date.now(); renderLyrics(); }""")
+    seek(18000)
     expect(home.locator('[aria-current="true"]')).to_have_text('Last line')
-    page.evaluate("""() => { mediaSnapshot.position_ms = 8000; mediaSampleAt = Date.now(); renderLyrics(); }""")
+    seek(8000)
     settings.locator('#settings-closed-song').select_option('both')
     page.evaluate('if (!open.hidden) window.testShortcut()')
     expect(page.locator('#closed-song')).to_contain_text('Fixture track — Fixture artist')
     expect(page.locator('#closed-song')).to_contain_text('Second line')
+    page.wait_for_function("JSON.parse(sessionStorage.getItem('test-panel-state')).contentWidth >= 490")
     settings.locator('#settings-lyrics-layout').select_option('inline')
     settings.locator('#settings-lyrics-second').select_option('next')
     settings.locator('#settings-lyrics-size').select_option('large')
@@ -946,6 +958,30 @@ def test_lyrics_settings(page):
     settings.locator('#settings-lyrics-art-bg').press('End')
     expect(page.locator('#closed-lyric img')).to_be_visible()
     expect(page.locator('#closed-lyric img')).to_have_css('opacity', '0.55')
+    settings.locator('#settings-lyrics-second').select_option('none')
+    saved_width = "() => JSON.parse(sessionStorage.getItem('test-panel-state')).contentWidth"
+    page.wait_for_function(f"() => ({saved_width})() > 500")
+    steady = page.evaluate(saved_width)
+    seek(18000)
+    expect(page.locator('#closed-lyric')).to_have_text('Last line')
+    assert page.evaluate(saved_width) == steady
+
+    settings.locator('#settings-lyrics-width').select_option('line')
+    page.wait_for_function(f"() => ({saved_width})() < 300")
+    seek(26600)
+    page.wait_for_function(f"() => ({saved_width})() > 500")
+    expect(page.locator('#closed-lyric')).to_have_text('Last line')
+    seek(27500)
+    expect(page.locator('#closed-lyric')).to_contain_text('Wide text')
+    settings.locator('#settings-lyrics-long-lines').select_option('scroll')
+    page.wait_for_function(f"() => ({saved_width})() <= 340")
+    page.wait_for_function("document.querySelector('#closed-lyric .lyric-scrolling i')?.getAnimations().length === 1")
+    page.emulate_media(reduced_motion='reduce')
+    expect(page.locator('#closed-lyric .lyric-scrolling')).to_have_count(0)
+    page.emulate_media(reduced_motion='no-preference')
+    seek(8000)
+    expect(page.locator('#closed-lyric')).to_have_text('Second line')
+    expect(page.locator('#closed-lyric .lyric-scrolling')).to_have_count(0)
     page.evaluate("""async () => {
       const next = {...mediaSnapshot, title:'Unavailable', track_id:'unavailable'};
       localStorage.setItem('test-current-media', JSON.stringify(next));

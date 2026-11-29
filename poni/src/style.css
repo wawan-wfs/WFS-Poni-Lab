@@ -246,7 +246,7 @@ textarea { resize: vertical; min-height: 55px; }
 .home-lyrics div { position: relative; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; }
 .home-lyrics p { margin: 0 0 3px; color: #aaaab3; min-height: 1em; }
 .home-lyrics p[aria-current] { color: #fff; font-weight: 700; }
-#closed-lyric { position: absolute; inset: 2px 8px; display: grid; place-content: center stretch; z-index: 1; background: #000; pointer-events: none; overflow: hidden; border-radius: inherit; }
+#closed-lyric { position: absolute; inset: 2px 8px; display: grid; grid-template-columns: minmax(0, 1fr); place-content: center stretch; z-index: 1; text-align: center; background: #000; pointer-events: none; overflow: hidden; border-radius: inherit; }
 #closed-lyric img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; filter: blur(5px); }
 #closed-lyric :is(span, small) { position: relative; z-index: 1; }
 .closed:has(#closed-lyric:not([hidden])) :is(.closed-clock, .notch-live, .closed-slot, #closed-greeting) { visibility: hidden; }
@@ -256,5 +256,8 @@ textarea { resize: vertical; min-height: 55px; }
 .closed-lyrics.bold { font-weight: 700; }
 #closed-lyric :is(span, small), .closed-song :is(span, small) { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 #closed-lyric small { color: #afafb7; font-size: 9px; font-weight: 400; }
-.closed-song { flex-direction: column; gap: 1px; justify-content: center; text-align: center; }
+.closed-song { max-width: var(--notch-width, 200px); flex-direction: column; gap: 1px; justify-content: center; text-align: center; }
 .closed-song :is(span, small) { width: 100%; flex: none; color: #d5e7ff; }
+#closed-lyric i, #closed-song i { font-style: normal; }
+:is(#closed-lyric, #closed-song) .lyric-scrolling { text-align: start; text-overflow: clip; }
+.lyric-scrolling i { display: inline-block; width: max-content; }

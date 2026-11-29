@@ -6,12 +6,22 @@
   const status = home.querySelector('small');
   const list = home.querySelector('div');
   const inline = document.querySelector('#closed-lyric');
+  const inlineLineBox = inline.firstElementChild;
+  const inlineSecondBox = inline.querySelector('small');
   const art = inline.querySelector('img');
   const strip = document.querySelector('#closed-song');
+  const stripTitle = strip.firstElementChild;
+  const stripLine = strip.lastElementChild;
+  const surface = document.querySelector('#surface');
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const measure = document.createElement('canvas').getContext('2d');
   const cache = new Map();
+  const marquees = new WeakMap();
   let activeEntry;
   let rendered;
   let activeIndex = -1;
+  let measured;
+  let followed = 0;
 
   toggle.addEventListener('click', async () => {
     if (home.hidden && activeEntry?.error) cache.delete(activeEntry.key);
@@ -52,8 +62,70 @@
   }
 
   function text(node, value) {
-    if (node.textContent !== value) node.textContent = value;
+    const content = node.firstElementChild || node;
+    if (content.textContent !== value) content.textContent = value;
     node.hidden = !value;
+  }
+
+  function font(node) {
+    const style = getComputedStyle(node);
+    return `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+  }
+
+  function widthOf(value, style) {
+    measure.font = style;
+    return measure.measureText(value).width;
+  }
+
+  function widthFor(lines, index, position, preferences) {
+    const inside = preferences.lyrics_layout === 'inline';
+    const mainFont = font(inside ? inlineLineBox : stripLine);
+    const second = inside ? preferences.lyrics_second : 'none';
+    const subFont = second !== 'none' ? font(inlineSecondBox) : '';
+    const key = JSON.stringify([inside, mainFont, subFont, second, preferences.lyrics_width, preferences.lyrics_long_lines]);
+    if (measured?.lines !== lines || measured.key !== key) {
+      const clockWidth = second === 'time' ? widthOf('00:00 PM', subFont) : 0;
+      let widest = 0;
+      const widths = lines.map(([, line], index) => {
+        const subWidth = second === 'next' ? widthOf(lines[index + 1]?.[1] || '', subFont) : clockWidth;
+        const width = Math.max(widthOf(line, mainFont), subWidth);
+        widest = Math.max(widest, width);
+        return width;
+      });
+      measured = {lines, key, widths, widest};
+      followed = 0;
+    }
+    let width = measured.widest;
+    if (preferences.lyrics_width === 'line') {
+      const current = measured.widths[index] || 0;
+      const next = lines[index + 1]?.[0] - position <= 600 ? measured.widths[index + 1] : 0;
+      const desired = Math.max(current, next || 0);
+      if (desired > followed || followed - desired > 24) followed = desired;
+      width = followed;
+    }
+    const base = preferences.panel.width;
+    if (inside && preferences.lyrics_long_lines === 'scroll') width = Math.min(width, base + 120);
+    return Math.min(base + (inside ? 340 : 300), width + (inside ? 20 : 48));
+  }
+
+  function scrollOverflow(node, enabled, lineKey, remaining = Infinity) {
+    const content = node.firstElementChild;
+    const distance = enabled && !node.hidden ? Math.ceil(widthOf(content.textContent, font(node)) - node.clientWidth) : 0;
+    const canScroll = distance > 1 && node.clientWidth > 0;
+    const direction = canScroll && getComputedStyle(node).direction === 'rtl' ? 1 : -1;
+    const key = canScroll ? JSON.stringify([lineKey, content.textContent, distance, direction]) : '';
+    const previous = marquees.get(node);
+    if ((previous?.key || '') === key) return;
+    previous?.animation.cancel();
+    node.classList.toggle('lyric-scrolling', canScroll);
+    if (!canScroll) {
+      marquees.delete(node);
+      return;
+    }
+    const duration = Math.max(distance / 80, Math.min(distance / 30, remaining - 1.6)) * 1000;
+    const animation = content.animate([{transform:'translateX(0)'}, {transform:`translateX(${direction * distance}px)`}],
+      {duration, delay:1000, fill:'both'});
+    marquees.set(node, {key, animation});
   }
 
   function scrollToLine(index) {
@@ -105,7 +177,7 @@
     onChange() {},
     update(preferences, media, position, clock, available, homeVisible, artwork) {
       const size = preferences.lyrics_size;
-      for (const node of [inline, strip.lastElementChild]) {
+      for (const node of [inline, stripLine]) {
         node.dataset.size = size;
         node.classList.toggle('bold', preferences.lyrics_bold);
       }
@@ -131,8 +203,8 @@
         preferences.lyrics_second === 'next' ? lines[index + 1]?.[1] : '');
       const title = available && playing && (mode === 'song' || mode === 'both')
         ? [media.title, media.artist].filter(Boolean).join(' — ') : '';
-      text(inline.firstElementChild, inlineLine);
-      text(inline.querySelector('small'), secondary || '');
+      text(inlineLineBox, inlineLine);
+      text(inlineSecondBox, secondary || '');
       inline.hidden = !inlineLine;
       art.hidden = !inlineLine || !artwork || !preferences.lyrics_art_bg;
       if (art.hidden) art.removeAttribute('src');
@@ -140,11 +212,26 @@
         if (art.src !== artwork) art.src = artwork;
         art.style.opacity = String(preferences.lyrics_art_bg / 100 * 0.55);
       }
-      text(strip.firstElementChild, title);
-      text(strip.lastElementChild, inlineLine ? '' : line);
+      text(stripTitle, title);
+      text(stripLine, inlineLine ? '' : line);
       const wasHidden = strip.hidden;
-      strip.hidden = strip.firstElementChild.hidden && strip.lastElementChild.hidden;
-      return wasHidden !== strip.hidden;
+      strip.hidden = stripTitle.hidden && stripLine.hidden;
+      let width = title ? Math.min(preferences.panel.width + 300, widthOf(title, font(stripTitle)) + 48) : 0;
+      if (line || (showClosedLyrics && lines.length && position != null && preferences.lyrics_width === 'line')) {
+        width = Math.max(width, widthFor(lines, index, position, preferences));
+      } else {
+        followed = 0;
+      }
+
+      const motion = !reducedMotion.matches && !surface.classList.contains('power-saving');
+      const scrollInline = motion && !inline.hidden && preferences.lyrics_long_lines === 'scroll';
+      const end = lines[index + 1]?.[0] ?? media?.duration_ms ?? position;
+      const remaining = (end - position + 300) / 1000;
+      const lineKey = `${entry?.key}/${index}`;
+      scrollOverflow(inlineLineBox, scrollInline, lineKey, remaining);
+      scrollOverflow(inlineSecondBox, scrollInline, lineKey, remaining);
+      scrollOverflow(stripTitle, motion && !strip.hidden, media?.track_id);
+      return {width: Math.min(560, Math.ceil(width)), stripChanged: wasHidden !== strip.hidden};
     },
   };
 })();
