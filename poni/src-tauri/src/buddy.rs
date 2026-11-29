@@ -9,6 +9,7 @@ use tauri::{
 };
 
 const WINDOW: &str = "buddy";
+pub(super) const CHAT_WINDOW: &str = "buddy-chat";
 
 #[derive(Clone, Copy, Default, Deserialize, PartialEq, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -99,6 +100,10 @@ pub(super) struct Patch {
 }
 
 impl Preferences {
+    pub(super) fn chat_enabled(&self) -> bool {
+        self.enabled && self.chat
+    }
+
     pub(super) fn apply(&mut self, patch: Patch) -> Result<(), String> {
         if patch
             .size
@@ -132,6 +137,20 @@ struct Geometry {
     size: u32,
 }
 
+#[derive(Clone, Copy, Serialize)]
+pub(super) struct BubbleView {
+    tail_right: bool,
+    tail_y: u32,
+    thinking: bool,
+}
+
+#[derive(Clone, Copy)]
+struct Bubble {
+    anchor: Geometry,
+    view: BubbleView,
+    capture_protected: bool,
+}
+
 #[derive(Clone, Copy, Default, PartialEq, Serialize)]
 pub(super) struct Frame {
     visible: bool,
@@ -153,8 +172,10 @@ pub(super) struct Runtime {
     click_through: Option<bool>,
     capture_protected: bool,
     music: bool,
-    chat_requests: usize,
+    thinking: bool,
     last_answer: Option<Instant>,
+    bubble: Option<Bubble>,
+    opening_chat: bool,
 }
 
 pub(super) struct ChatReaction<'a> {
@@ -163,14 +184,16 @@ pub(super) struct ChatReaction<'a> {
 }
 
 impl<'a> ChatReaction<'a> {
-    pub(super) fn begin(runtime: &'a Mutex<Runtime>) -> Self {
-        if let Ok(mut state) = runtime.lock() {
-            state.chat_requests += 1;
+    pub(super) fn begin(runtime: &'a Mutex<Runtime>) -> Result<Self, String> {
+        let mut state = runtime.lock().map_err(|_| "Chat is unavailable")?;
+        if state.thinking {
+            return Err("Wait for the current answer before sending another message".into());
         }
-        Self {
+        state.thinking = true;
+        Ok(Self {
             runtime,
             answered: false,
-        }
+        })
     }
 
     pub(super) fn answered(&mut self) {
@@ -181,12 +204,92 @@ impl<'a> ChatReaction<'a> {
 impl Drop for ChatReaction<'_> {
     fn drop(&mut self) {
         if let Ok(mut state) = self.runtime.lock() {
-            state.chat_requests -= 1;
+            state.thinking = false;
             if self.answered {
                 state.last_answer = Some(Instant::now());
             }
         }
     }
+}
+
+fn place_chat(window: &WebviewWindow, anchor: Geometry, thinking: bool) -> Result<Bubble, String> {
+    let head_x = anchor.origin.x + anchor.size as i32 / 2;
+    let monitor = window
+        .monitor_from_point(f64::from(head_x), f64::from(anchor.origin.y))
+        .map_err(|error| error.to_string())?
+        .or_else(|| window.primary_monitor().ok().flatten())
+        .ok_or("Buddy display unavailable")?;
+    let area = monitor.work_area();
+    let scale = monitor.scale_factor();
+    let width = (rounded(308.0 * scale) as u32).min(area.size.width);
+    let height = (rounded(228.0 * scale) as u32).min(area.size.height);
+    let tail_right = head_x > area.position.x + area.size.width as i32 / 2;
+    let side_x = if tail_right {
+        anchor.origin.x - width as i32 + anchor.size as i32 / 8
+    } else {
+        anchor.origin.x + anchor.size as i32 * 7 / 8
+    };
+    let head_y = anchor.origin.y + anchor.size as i32 * 2 / 5;
+    let side_y = if head_y > area.position.y + area.size.height as i32 / 2 {
+        head_y + anchor.size as i32 / 4 - height as i32
+    } else {
+        head_y - anchor.size as i32 / 5
+    };
+    let x = side_x.clamp(
+        area.position.x,
+        area.position.x + (area.size.width - width) as i32,
+    );
+    let y = side_y.clamp(
+        area.position.y,
+        area.position.y + (area.size.height - height) as i32,
+    );
+    let tail_y = rounded(f64::from(head_y - y) / scale).max(14) as u32;
+    window
+        .set_size(PhysicalSize::new(width, height))
+        .and_then(|_| panel::position_client(window, PhysicalPosition::new(x, y)))
+        .map_err(|error| error.to_string())?;
+    Ok(Bubble {
+        anchor,
+        view: BubbleView {
+            tail_right,
+            tail_y,
+            thinking,
+        },
+        capture_protected: false,
+    })
+}
+
+fn synchronize_chat(app: &AppHandle, state: &mut Runtime, anchor: Option<Geometry>, protect: bool) {
+    let Some(previous) = state.bubble else { return };
+    let Some(window) = app.get_webview_window(CHAT_WINDOW) else {
+        state.bubble = None;
+        return;
+    };
+    let Some(anchor) = anchor else {
+        if window.hide().is_ok() {
+            state.bubble = None;
+        }
+        return;
+    };
+    let mut next = if previous.anchor == anchor {
+        previous
+    } else {
+        let Ok(positioned) = place_chat(&window, anchor, state.thinking) else {
+            return;
+        };
+        Bubble {
+            capture_protected: previous.capture_protected,
+            ..positioned
+        }
+    };
+    if previous.view.thinking != state.thinking || previous.anchor != anchor {
+        next.view.thinking = state.thinking;
+        let _ = window.emit("poni-buddy-chat-view", next.view);
+    }
+    if next.capture_protected != protect && window.set_content_protected(protect).is_ok() {
+        next.capture_protected = protect;
+    }
+    state.bubble = Some(next);
 }
 
 fn create(app: &AppHandle, state: &mut Runtime, enabled: bool) {
@@ -356,6 +459,7 @@ pub(super) fn synchronize(
             .and_then(|anchor| attached_geometry(&prefs, anchor))
     };
     let Some(g) = geometry else {
+        synchronize_chat(app, &mut state, None, protect);
         if state.frame.visible {
             let _ = window.hide();
             state.frame = Frame::default();
@@ -371,6 +475,7 @@ pub(super) fn synchronize(
         }
         state.geometry = Some(g);
     }
+    synchronize_chat(app, &mut state, prefs.chat.then_some(g), protect);
     let (rel_x, rel_y) = cursor.map_or((0.0, 0.0), |p| {
         (p.x - f64::from(g.origin.x), p.y - f64::from(g.origin.y))
     });
@@ -390,7 +495,7 @@ pub(super) fn synchronize(
         return;
     }
     let scale = window.scale_factor().unwrap_or(1.0).max(1.0);
-    let thinking = state.chat_requests > 0;
+    let thinking = state.thinking;
     let frame = Frame {
         visible: true,
         x: rounded((rel_x - size / 2.0) / scale),
@@ -496,25 +601,110 @@ pub(super) fn drag_buddy(
 }
 
 #[tauri::command]
-pub(super) fn buddy_open_chat(
+pub(super) async fn buddy_open_chat(
     window: WebviewWindow,
     app: AppHandle,
     store: State<'_, Mutex<Store>>,
+    runtime: State<'_, Mutex<Runtime>>,
 ) -> Result<(), String> {
     if window.label() != WINDOW {
         return Err("Only Buddy can open its Chat".into());
     }
-    let prefs = store
+    if !store
         .lock()
         .map_err(|_| "Storage unavailable")?
         .data
         .settings
         .buddy
-        .clone();
-    if !prefs.enabled || !prefs.chat {
+        .chat_enabled()
+    {
         return Err("Enable Chat with Buddy in Settings".into());
     }
-    crate::show_poni_module(app, store, "chat".into())
+    {
+        let mut state = runtime.lock().map_err(|_| "Buddy is unavailable")?;
+        if state.opening_chat || !state.frame.visible {
+            return Ok(());
+        }
+        if state.bubble.is_some() {
+            if let Some(window) = app.get_webview_window(CHAT_WINDOW) {
+                window.hide().map_err(|error| error.to_string())?;
+                state.bubble = None;
+                return Ok(());
+            }
+            state.bubble = None;
+        }
+        state.opening_chat = true;
+    }
+    let popup = app.get_webview_window(CHAT_WINDOW).map_or_else(
+        || {
+            tauri::WebviewWindowBuilder::new(
+                &app,
+                CHAT_WINDOW,
+                tauri::WebviewUrl::App("buddy-chat.html".into()),
+            )
+            .title("Ask Buddy")
+            .inner_size(308.0, 228.0)
+            .resizable(false)
+            .decorations(false)
+            .shadow(false)
+            .transparent(true)
+            .always_on_top(true)
+            .skip_taskbar(true)
+            .focused(false)
+            .visible(false)
+            .build()
+        },
+        Ok,
+    );
+    let enabled = store
+        .lock()
+        .map(|store| store.data.settings.buddy.chat_enabled())
+        .unwrap_or(false);
+    let mut state = runtime.lock().map_err(|_| "Buddy is unavailable")?;
+    state.opening_chat = false;
+    let popup = popup.map_err(|error| error.to_string())?;
+    if !enabled || !state.frame.visible {
+        return Ok(());
+    }
+    let anchor = state.geometry.ok_or("Buddy position unavailable")?;
+    let mut bubble = place_chat(&popup, anchor, state.thinking)?;
+    popup
+        .set_content_protected(state.capture_protected)
+        .map_err(|error| error.to_string())?;
+    bubble.capture_protected = state.capture_protected;
+    popup.show().map_err(|error| error.to_string())?;
+    state.bubble = Some(bubble);
+    let _ = popup.emit("poni-buddy-chat-open", bubble.view);
+    popup.set_focus().map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub(super) fn buddy_chat_view(
+    window: WebviewWindow,
+    runtime: State<'_, Mutex<Runtime>>,
+) -> Result<Option<BubbleView>, String> {
+    if window.label() != CHAT_WINDOW {
+        return Err("Open Chat from Buddy".into());
+    }
+    Ok(runtime
+        .lock()
+        .map_err(|_| "Buddy is unavailable")?
+        .bubble
+        .map(|bubble| bubble.view))
+}
+
+#[tauri::command]
+pub(super) fn close_buddy_chat(
+    window: WebviewWindow,
+    runtime: State<'_, Mutex<Runtime>>,
+) -> Result<(), String> {
+    if window.label() != CHAT_WINDOW {
+        return Err("Open Chat from Buddy".into());
+    }
+    let mut state = runtime.lock().map_err(|_| "Buddy is unavailable")?;
+    window.hide().map_err(|error| error.to_string())?;
+    state.bubble = None;
+    Ok(())
 }
 
 #[cfg(test)]
@@ -551,17 +741,17 @@ mod tests {
     }
 
     #[test]
-    fn buddy_chat_reaction_counts_pending_requests_and_records_success() {
+    fn buddy_chat_reaction_releases_the_shared_send_slot_and_records_success() {
         let runtime = Mutex::new(Runtime::default());
-        let mut successful = ChatReaction::begin(&runtime);
-        let unsuccessful = ChatReaction::begin(&runtime);
-        assert_eq!(runtime.lock().unwrap().chat_requests, 2);
+        let unsuccessful = ChatReaction::begin(&runtime).unwrap();
+        assert!(ChatReaction::begin(&runtime).is_err());
         drop(unsuccessful);
-        assert_eq!(runtime.lock().unwrap().chat_requests, 1);
+        assert!(!runtime.lock().unwrap().thinking);
         assert!(runtime.lock().unwrap().last_answer.is_none());
+        let mut successful = ChatReaction::begin(&runtime).unwrap();
         successful.answered();
         drop(successful);
-        assert_eq!(runtime.lock().unwrap().chat_requests, 0);
+        assert!(!runtime.lock().unwrap().thinking);
         assert!(runtime.lock().unwrap().last_answer.is_some());
     }
 }

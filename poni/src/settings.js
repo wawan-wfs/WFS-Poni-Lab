@@ -888,7 +888,7 @@
     toggle(controls, 'buddy-hide-open', 'Hide while Poni is open', null, 'hide_open', 'buddy');
     toggle(controls, 'buddy-auto-hide', 'Hide with Poni when it auto-hides',
       'While Buddy hangs from the notch.', 'auto_hide', 'buddy', config.side === 'free');
-    toggle(controls, 'buddy-chat', 'Chat with the buddy', 'Click Buddy to open the AI Chat tab.', 'chat', 'buddy');
+    toggle(controls, 'buddy-chat', 'Chat with the buddy', 'Click Buddy to ask something in a speech bubble. It shares the AI Chat conversation.', 'chat', 'buddy');
   }
 
   function shelf(content) {

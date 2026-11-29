@@ -260,6 +260,33 @@ try {
         Start-Sleep -Seconds 2
         Save-Screen 'buddy-attached.png'
 
+        $buddyCenter = [int]($expectedBuddySize / 2)
+        [CursorPosition]::SetCursorPos(($buddyOrigin.X + $buddyCenter), ($buddyOrigin.Y + $buddyCenter)) | Out-Null
+        Start-Sleep -Milliseconds 500
+        Click-Point ($buddyOrigin.X + $buddyCenter) ($buddyOrigin.Y + $buddyCenter)
+        $bubbleHandle = [IntPtr]::Zero
+        if (!(Wait-PoniState {
+            $candidate = [CursorPosition]::FindWindowByTitle('Ask Buddy')
+            $candidate -ne [IntPtr]::Zero -and [CursorPosition]::IsWindowVisible($candidate) -and
+                [CursorPosition]::GetForegroundWindow() -eq $candidate
+        })) {
+            Save-Screen 'buddy-chat-open-failure.png'
+            throw 'Clicking Buddy did not open and focus the speech bubble.'
+        }
+        $bubbleHandle = [CursorPosition]::FindWindowByTitle('Ask Buddy')
+        $bubbleRect = [CursorPosition+Rect]::new()
+        if (![CursorPosition]::GetWindowRect($bubbleHandle, [ref]$bubbleRect) -or
+            $bubbleRect.Left -lt $bounds.Left -or $bubbleRect.Right -gt $bounds.Right -or
+            $bubbleRect.Top -lt $bounds.Top -or $bubbleRect.Bottom -gt $bounds.Bottom) {
+            throw 'The Buddy speech bubble opened outside the desktop.'
+        }
+        Start-Sleep -Milliseconds 750
+        Save-Screen 'buddy-chat.png'
+        [System.Windows.Forms.SendKeys]::SendWait('{ESC}')
+        if (!(Wait-PoniState { ![CursorPosition]::IsWindowVisible($bubbleHandle) })) {
+            throw 'Escape did not close the Buddy speech bubble.'
+        }
+
         Find-Setting 'where it hangs'
         [System.Windows.Forms.SendKeys]::SendWait('%{DOWN}')
         Start-Sleep -Milliseconds 500
@@ -272,7 +299,6 @@ try {
         if (![CursorPosition]::ClientToScreen($buddyHandle, [ref]$beforeDrag)) {
             throw 'Could not read the free Buddy before dragging.'
         }
-        $buddyCenter = [int]($expectedBuddySize / 2)
         $dragX = $beforeDrag.X + $buddyCenter
         $dragY = $beforeDrag.Y + $buddyCenter
         [CursorPosition]::SetCursorPos($dragX, $dragY) | Out-Null
@@ -372,7 +398,8 @@ try {
         }
         @{ window_width = $buddyClient.Right; window_height = $buddyClient.Bottom; picture_size = $expectedBuddySize
             dpi = $buddyDpi; moved_and_saved = $true; hidden_from_settings = $true
-            custom_picture_rendered = $true; screenshot_setting_followed = $true } |
+            custom_picture_rendered = $true; screenshot_setting_followed = $true
+            chat_opened_and_focused = $true; chat_closed_with_escape = $true } |
             ConvertTo-Json | Set-Content -LiteralPath (Join-Path $outputDir 'buddy-observation.json') -Encoding UTF8
 
         $afterPicker = [CursorPosition+Rect]::new()

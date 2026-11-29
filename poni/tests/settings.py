@@ -43,6 +43,7 @@ FIXTURE = """
   };
   const read = () => JSON.parse(localStorage.getItem('test-settings')) || structuredClone(defaults);
   const save = value => localStorage.setItem('test-settings', JSON.stringify(value));
+  const readChat = () => JSON.parse(localStorage.getItem('test-buddy-chat')) || {revision:0,model:'',active:null,conversations:[]};
   const readScreenTime = () => JSON.parse(localStorage.getItem('test-screen-time')) || {
     enabled:false, idle_seconds:120, excluded_apps:[],
   };
@@ -89,6 +90,27 @@ FIXTURE = """
       }
       if (command === 'get_poni_settings') return settings;
       if (command === 'buddy_frame') return {visible:true,x:120,y:55,sleeping:false,music:false};
+      if (command === 'buddy_chat_view') return {tail_right:true,tail_y:16,thinking:false};
+      if (command === 'close_buddy_chat') { setTimeout(() => window.close(), 50); return; }
+      if (command === 'chat_state') return readChat();
+      if (command === 'chat_model' || command === 'chat_send') {
+        const chat = readChat();
+        if (command === 'chat_model') chat.model = args.model;
+        else {
+          if (args.prompt === 'offline') throw new Error('Ollama is unavailable');
+          if (args.conversationId !== chat.active) throw new Error('The active conversation changed');
+          if (!chat.active) {
+            chat.active = 'buddy-fixture';
+            chat.conversations.push({id:chat.active,title:args.prompt,messages:[]});
+          }
+          const conversation = chat.conversations.find(item => item.id === chat.active);
+          conversation.messages.push({role:'user',content:args.prompt}, {role:'assistant',content:'<b>Answer</b> to ' + args.prompt});
+        }
+        chat.revision++;
+        localStorage.setItem('test-buddy-chat', JSON.stringify(chat));
+        bus.postMessage({name:'poni-chat-changed',payload:chat});
+        return chat;
+      }
       if (command === 'choose_buddy_picture' || command === 'clear_buddy_picture') {
         settings.buddy.pictures ??= {};
         settings.buddy.pictures[args.kind] = command === 'clear_buddy_picture' ? null :
@@ -103,6 +125,7 @@ FIXTURE = """
       if (command === 'buddy_open_chat' || command === 'drag_buddy') {
         const actions = JSON.parse(localStorage.getItem('test-buddy-actions') || '[]');
         localStorage.setItem('test-buddy-actions', JSON.stringify([...actions, args.phase || 'chat']));
+        if (command === 'buddy_open_chat') window.open('/buddy-chat.html', 'buddy-chat');
         return;
       }
       if (command === 'get_day_schedule') return readSchedule();
@@ -882,8 +905,36 @@ def test_buddy(page):
     expect(canvas).to_have_css('height', '120px')
     initial_pixels = canvas.screenshot(omit_background=True)
     assert len(initial_pixels) > 1500
-    avatar.get_by_role('button', name='Chat with Buddy').click()
-    avatar.wait_for_function("JSON.parse(localStorage.getItem('test-buddy-actions')).includes('chat')")
+    with avatar.expect_popup() as chat_opened:
+        avatar.get_by_role('button', name='Chat with Buddy').click()
+    bubble = chat_opened.value
+    prompt = bubble.get_by_role('textbox', name='Message')
+    expect(prompt).to_be_disabled()
+    expect(bubble.get_by_role('status')).to_contain_text('Ollama model')
+    page.evaluate("window.__TAURI__.core.invoke('chat_model', {model:'qwen3:4b'})")
+    expect(prompt).to_be_enabled()
+    expect(bubble.get_by_role('status')).to_have_text('Woof! Ask me anything.')
+    prompt.fill('offline')
+    prompt.press('Enter')
+    expect(bubble.get_by_role('status')).to_contain_text('Ollama is unavailable')
+    expect(prompt).to_have_value('offline')
+    prompt.fill('Hello Buddy')
+    prompt.press('Enter')
+    expect(bubble.get_by_role('status')).to_have_text('<b>Answer</b> to Hello Buddy')
+    expect(bubble.locator('#reply b')).to_have_count(0)
+    with bubble.expect_event('close'):
+        bubble.get_by_role('button', name='Continue in AI Chat').click()
+    chat_tab = page.locator('#page-chat')
+    expect(chat_tab.get_by_role('log')).to_contain_text('Hello Buddy')
+    chat_tab.get_by_role('textbox', name='Message').fill('From the notch')
+    chat_tab.get_by_role('button', name='Send').click()
+    expect(chat_tab.get_by_role('log')).to_contain_text('From the notch')
+    with avatar.expect_popup() as reopened:
+        avatar.get_by_role('button', name='Chat with Buddy').click()
+    bubble = reopened.value
+    expect(bubble.get_by_role('status')).to_have_text('<b>Answer</b> to From the notch')
+    with bubble.expect_event('close'):
+        bubble.get_by_role('textbox', name='Message').press('Escape')
     avatar.evaluate("window.testBuddyFrame({visible:true,x:120,y:80,sleeping:true,music:false})")
     expect(avatar.locator('#buddy-sleep')).to_be_visible()
     settings.locator('#settings-buddy-character').select_option('owl')

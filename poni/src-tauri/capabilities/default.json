@@ -1,6 +1,6 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "main-window",
-  "windows": ["main", "settings", "eye-break-*", "buddy"],
+  "windows": ["main", "settings", "eye-break-*", "buddy", "buddy-chat"],
   "permissions": ["core:default"]
 }

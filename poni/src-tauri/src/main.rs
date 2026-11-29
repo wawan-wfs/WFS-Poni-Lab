@@ -1663,6 +1663,8 @@ fn main() {
             buddy::buddy_music,
             buddy::drag_buddy,
             buddy::buddy_open_chat,
+            buddy::buddy_chat_view,
+            buddy::close_buddy_chat,
             buddy_picture::choose_buddy_picture,
             buddy_picture::clear_buddy_picture,
             buddy_picture::buddy_picture,

@@ -7,6 +7,7 @@
   let page;
   let data;
   let busy = false;
+  let dirty = false;
 
   const element = selector => page.querySelector(selector);
 
@@ -32,13 +33,15 @@
   }
 
   function render() {
+    dirty = false;
     const selector = element('.chat-select');
     selector.replaceChildren(new Option('New conversation', ''));
     for (const chat of data.conversations) {
       selector.add(new Option(chat.title, chat.id));
     }
     selector.value = data.active ?? '';
-    element('.chat-model').value = data.model;
+    const modelInput = element('.chat-model');
+    if (document.activeElement !== modelInput) modelInput.value = data.model;
     const messages = element('.chat-messages');
     messages.replaceChildren();
     const active = activeConversation();
@@ -63,23 +66,30 @@
     updateControls();
   }
 
+  function applyData(next) {
+    if (!data || (next.revision ?? 0) >= (data.revision ?? 0)) {
+      data = next;
+      dirty = true;
+    }
+  }
+
   async function perform(command, args, success = () => {}, workingMessage = '') {
     if (busy) return;
     busy = true;
     updateControls();
     showStatus(workingMessage);
     try {
-      data = await invoke(command, args);
+      applyData(await invoke(command, args));
       success();
       showStatus('');
-      render();
     } catch (error) {
       const selector = element('.chat-select');
       selector.value = data?.active ?? '';
       showStatus(String(error));
     } finally {
       busy = false;
-      updateControls();
+      if (dirty) render();
+      else updateControls();
     }
   }
 
@@ -128,6 +138,10 @@
       }
     });
     element('.chat-compose').addEventListener('submit', send);
+    void window.__TAURI__.event.listen('poni-chat-changed', ({payload}) => {
+      applyData(payload);
+      if (!busy && dirty) render();
+    });
     element('.chat-prompt').addEventListener('input', updateControls);
     element('.chat-prompt').addEventListener('keydown', event => {
       if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) send(event);

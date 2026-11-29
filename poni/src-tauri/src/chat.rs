@@ -1,7 +1,7 @@
 use super::Store;
 use serde::{Deserialize, Serialize};
 use std::{sync::Mutex, time::Duration};
-use tauri::State;
+use tauri::{AppHandle, Emitter, State};
 use uuid::Uuid;
 
 const OLLAMA_CHAT: &str = "http://127.0.0.1:11434/api/chat";
@@ -14,6 +14,7 @@ const MAX_MESSAGES: usize = 24;
 #[derive(Clone, Default, Deserialize, Serialize)]
 #[serde(default)]
 pub(super) struct ChatData {
+    revision: u64,
     model: String,
     active: Option<Uuid>,
     conversations: Vec<Conversation>,
@@ -201,68 +202,73 @@ pub(super) fn chat_state(store: State<'_, Mutex<Store>>) -> Result<ChatData, Str
         .clone())
 }
 
+fn save(
+    app: &AppHandle,
+    store: &Mutex<Store>,
+    edit: impl FnOnce(&mut ChatData) -> Result<(), String>,
+) -> Result<ChatData, String> {
+    let saved = store
+        .lock()
+        .map_err(|_| "Storage unavailable")?
+        .update(|data| {
+            edit(&mut data.chat)?;
+            data.chat.revision = data.chat.revision.saturating_add(1);
+            Ok(())
+        })?
+        .chat;
+    for window in ["main", crate::buddy::CHAT_WINDOW] {
+        let _ = app.emit_to(window, "poni-chat-changed", &saved);
+    }
+    Ok(saved)
+}
+
 #[tauri::command]
 pub(super) fn chat_model(
+    app: AppHandle,
     store: State<'_, Mutex<Store>>,
     model: String,
 ) -> Result<ChatData, String> {
     let model = model_name(&model)?;
-    let saved = store
-        .lock()
-        .map_err(|_| "Storage unavailable")?
-        .update(|data| {
-            data.chat.model = model.to_owned();
-            Ok(())
-        })?;
-    Ok(saved.chat)
+    save(&app, &store, |chat| {
+        chat.model = model.to_owned();
+        Ok(())
+    })
 }
 
 #[tauri::command]
 pub(super) fn chat_select(
+    app: AppHandle,
     store: State<'_, Mutex<Store>>,
     conversation_id: Option<Uuid>,
 ) -> Result<ChatData, String> {
-    let saved = store
-        .lock()
-        .map_err(|_| "Storage unavailable")?
-        .update(|data| {
-            if conversation_id.is_some_and(|id| {
-                !data
-                    .chat
-                    .conversations
-                    .iter()
-                    .any(|conversation| conversation.id == id)
-            }) {
-                return Err("Conversation no longer exists".into());
-            }
-            data.chat.active = conversation_id;
-            Ok(())
-        })?;
-    Ok(saved.chat)
+    save(&app, &store, |chat| {
+        if conversation_id.is_some_and(|id| !chat.conversations.iter().any(|item| item.id == id)) {
+            return Err("Conversation no longer exists".into());
+        }
+        chat.active = conversation_id;
+        Ok(())
+    })
 }
 
 #[tauri::command]
 pub(super) fn chat_delete(
+    app: AppHandle,
     store: State<'_, Mutex<Store>>,
     conversation_id: Uuid,
 ) -> Result<ChatData, String> {
-    let saved = store
-        .lock()
-        .map_err(|_| "Storage unavailable")?
-        .update(|data| {
-            data.chat
-                .conversations
-                .retain(|conversation| conversation.id != conversation_id);
-            if data.chat.active == Some(conversation_id) {
-                data.chat.active = None;
-            }
-            Ok(())
-        })?;
-    Ok(saved.chat)
+    save(&app, &store, |chat| {
+        chat.conversations.retain(|item| item.id != conversation_id);
+        if chat.active == Some(conversation_id) {
+            chat.active = None;
+        }
+        Ok(())
+    })
 }
 
 #[tauri::command]
 pub(super) async fn chat_send(
+    app: AppHandle,
+    window: tauri::WebviewWindow,
     store: State<'_, Mutex<Store>>,
     buddy: State<'_, Mutex<crate::buddy::Runtime>>,
     conversation_id: Option<Uuid>,
@@ -272,8 +278,15 @@ pub(super) async fn chat_send(
     if prompt.is_empty() || prompt.len() > MAX_PROMPT {
         return Err("Enter 1 to 4,000 bytes of text".into());
     }
+    let mut reaction = crate::buddy::ChatReaction::begin(&buddy)?;
     let (model, original) = {
         let store = store.lock().map_err(|_| "Storage unavailable")?;
+        let settings = &store.data.settings;
+        if window.label() == crate::buddy::CHAT_WINDOW
+            && (!settings.buddy.chat_enabled() || !settings.panel.enabled)
+        {
+            return Err("Enable Poni and Chat with Buddy in Settings".into());
+        }
         let chat = &store.data.chat;
         (
             model_name(&chat.model)?.to_owned(),
@@ -289,17 +302,12 @@ pub(super) async fn chat_send(
         role: Role::User,
         content: prompt.to_owned(),
     });
-    let mut reaction = crate::buddy::ChatReaction::begin(&buddy);
     messages.push(request_answer(&model, &messages).await?);
-    let saved = store
-        .lock()
-        .map_err(|_| "Storage unavailable")?
-        .update(|data| {
-            data.chat
-                .record(conversation_id, &original, &model, messages)
-        })?;
+    let saved = save(&app, &store, |chat| {
+        chat.record(conversation_id, &original, &model, messages)
+    })?;
     reaction.answered();
-    Ok(saved.chat)
+    Ok(saved)
 }
 
 #[cfg(test)]
