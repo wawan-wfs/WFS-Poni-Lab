@@ -878,6 +878,8 @@ def test_buddy(page):
     expect(body).to_have_attribute('data-palette', 'white')
     expect(avatar.locator('#buddy-error')).to_be_hidden()
     canvas = avatar.locator('#buddy-scene')
+    expect(canvas).to_have_css('width', '120px')
+    expect(canvas).to_have_css('height', '120px')
     initial_pixels = canvas.screenshot(omit_background=True)
     assert len(initial_pixels) > 1500
     avatar.get_by_role('button', name='Chat with Buddy').click()

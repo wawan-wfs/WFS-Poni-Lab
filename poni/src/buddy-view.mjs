@@ -149,6 +149,7 @@ async function recipe(character) {
 async function applyPreferences(value) {
   if (!value?.buddy) return;
   preferences = value.buddy;
+  document.body.style.setProperty('--buddy-size', `${preferences.size}px`);
   const free = preferences.side === 'free';
   hit.dataset.free = String(free);
   hit.hidden = !preferences.enabled || !(free || preferences.chat);

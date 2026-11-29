@@ -203,7 +203,6 @@ fn create(app: &AppHandle, state: &mut Runtime, enabled: bool) {
         )
         .title("Poni Buddy")
         .inner_size(76.0, 76.0)
-        .min_inner_size(1.0, 1.0)
         .resizable(false)
         .decorations(false)
         .shadow(false)

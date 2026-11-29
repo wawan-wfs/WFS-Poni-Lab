@@ -253,9 +253,9 @@ try {
         $expectedBuddySize = [int][Math]::Round(76 * $buddyDpi / 96, [MidpointRounding]::AwayFromZero)
         if (![CursorPosition]::GetClientRect($buddyHandle, [ref]$buddyClient) -or
             ![CursorPosition]::ClientToScreen($buddyHandle, [ref]$buddyOrigin) -or
-            $buddyDpi -eq 0 -or $buddyClient.Right -ne $expectedBuddySize -or $buddyClient.Bottom -ne $expectedBuddySize) {
+            $buddyDpi -eq 0 -or $buddyClient.Right -lt $expectedBuddySize -or $buddyClient.Bottom -lt $expectedBuddySize) {
             Save-Screen 'buddy-size-failure.png'
-            throw "Buddy client $($buddyClient.Right)x$($buddyClient.Bottom) at $buddyDpi DPI, expected $expectedBuddySize square."
+            throw "Buddy client $($buddyClient.Right)x$($buddyClient.Bottom) at $buddyDpi DPI does not fit a $expectedBuddySize-pixel Buddy."
         }
         Start-Sleep -Seconds 2
         Save-Screen 'buddy-attached.png'
@@ -316,7 +316,10 @@ try {
             throw 'Selecting My own picture did not open the Buddy file picker.'
         }
         [System.Windows.Forms.SendKeys]::SendWait('%n')
-        [System.Windows.Forms.SendKeys]::SendWait('^a' + $picturePath + '{ENTER}')
+        Set-Clipboard -Value $picturePath
+        [System.Windows.Forms.SendKeys]::SendWait('^a^v')
+        Start-Sleep -Milliseconds 250
+        [System.Windows.Forms.SendKeys]::SendWait('{ENTER}')
         if (!(Wait-PoniState { (Read-PoniProfile).settings.buddy.pictures.idle.name -eq 'poni-buddy-test.png' })) {
             Save-Screen 'buddy-picker-save-failure.png'
             throw 'The Buddy file picker did not save the PNG.'
@@ -325,9 +328,15 @@ try {
         $pictureSampler = [System.Drawing.Graphics]::FromImage($picturePixel)
         try {
             $pictureRendered = Wait-PoniState {
-                $pictureSampler.CopyFromScreen(($free.x + $buddyCenter), ($free.y + $buddyCenter), 0, 0, $picturePixel.Size)
-                $pixel = $picturePixel.GetPixel(0, 0)
-                $pixel.G -ge 200 -and $pixel.R -le 60 -and $pixel.B -le 60
+                $inside = $true
+                foreach ($offset in @(2, ($expectedBuddySize - 3))) {
+                    $pictureSampler.CopyFromScreen(($free.x + $offset), ($free.y + $offset), 0, 0, $picturePixel.Size)
+                    $pixel = $picturePixel.GetPixel(0, 0)
+                    $inside = $inside -and $pixel.G -ge 200 -and $pixel.R -le 60 -and $pixel.B -le 60
+                }
+                $pictureSampler.CopyFromScreen(($free.x + $expectedBuddySize + 2), ($free.y + $buddyCenter), 0, 0, $picturePixel.Size)
+                $outside = $picturePixel.GetPixel(0, 0)
+                $inside -and !($outside.G -ge 200 -and $outside.R -le 60 -and $outside.B -le 60)
             }
         } finally {
             $pictureSampler.Dispose()
@@ -355,7 +364,7 @@ try {
         if (!(Wait-PoniState { ![CursorPosition]::IsWindowVisible($buddyHandle) })) {
             throw 'Turning off Buddy did not hide its window.'
         }
-        @{ attached_width = $buddyClient.Right; attached_height = $buddyClient.Bottom
+        @{ window_width = $buddyClient.Right; window_height = $buddyClient.Bottom; picture_size = $expectedBuddySize
             dpi = $buddyDpi; moved_and_saved = $true; hidden_from_settings = $true
             custom_picture_rendered = $true; screenshot_setting_followed = $true } |
             ConvertTo-Json | Set-Content -LiteralPath (Join-Path $outputDir 'buddy-observation.json') -Encoding UTF8
@@ -479,7 +488,9 @@ try {
             ConvertTo-Json | Set-Content -LiteralPath (Join-Path $outputDir 'notch-step-aside.json') -Encoding UTF8
 
         Find-Setting 'snooze poni'
-        [System.Windows.Forms.SendKeys]::SendWait('^aAlt{+}Shift{+}P')
+        Set-Clipboard -Value 'Alt+Shift+P'
+        [System.Windows.Forms.SendKeys]::SendWait('^a^v')
+        Start-Sleep -Milliseconds 250
         [System.Windows.Forms.SendKeys]::SendWait('{ENTER}')
         if (!(Wait-PoniState { (Read-PoniProfile).settings.shortcuts.snooze -eq 'Alt+Shift+P' })) {
             Save-Screen 'settings-snooze-save-failure.png'
