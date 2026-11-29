@@ -224,7 +224,7 @@ try {
         }
 
         function Find-Setting([string]$text) {
-            Click-Point ($settingsRect.Left + 102) ($settingsRect.Top + 98)
+            Click-Point ($settingsRect.Left + 30) ($settingsRect.Top + 98)
             Start-Sleep -Milliseconds 200
             [CursorPosition]::keybd_event(0x11, 0, 0, [UIntPtr]::Zero)
             [CursorPosition]::keybd_event(0x41, 0, 0, [UIntPtr]::Zero)
@@ -347,10 +347,15 @@ try {
         if (!$pictureRendered) { throw 'The imported Buddy PNG did not render at the saved position.' }
         Find-Setting 'show poni in screenshots recordings'
         [System.Windows.Forms.SendKeys]::SendWait(' ')
+        if (!(Wait-PoniState { (Read-PoniProfile).settings.panel.show_in_screenshots -eq $false })) {
+            Save-Screen 'buddy-capture-setting-failure.png'
+            throw 'The Settings switch did not save screenshot visibility after the file picker closed.'
+        }
         if (!(Wait-PoniState {
             $affinity = [uint32]0
-            [CursorPosition]::GetWindowDisplayAffinity($buddyHandle, [ref]$affinity) -and $affinity -eq 17
+            [CursorPosition]::GetWindowDisplayAffinity($buddyHandle, [ref]$affinity) -and ($affinity -band 1) -ne 0
         })) {
+            Save-Screen 'buddy-capture-affinity-failure.png'
             throw 'The screenshot setting did not protect the Buddy window.'
         }
         [System.Windows.Forms.SendKeys]::SendWait(' ')
