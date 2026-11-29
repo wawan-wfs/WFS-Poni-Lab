@@ -1274,6 +1274,28 @@
 
   function feature(content, page) {
     content.append(create('p', 'settings-lead', page.hint));
+    if (page.id === 'notifications') {
+      const controls = group(content, 'Notification history');
+      for (const [key, title, min, max, fallback, unit] of [
+        ['notification_days', 'Keep for', 1, 90, 3, 'days'],
+        ['notification_max', 'Keep at most', 20, 1000, 200, 'notifications'],
+      ]) {
+        const input = create('input', 'settings-text');
+        input.id = 'settings-' + key;
+        input.type = 'number';
+        input.min = min;
+        input.max = max;
+        input.step = 1;
+        input.required = true;
+        input.value = settings[key] ?? fallback;
+        input.addEventListener('change', () => {
+          if (input.validity.valid) void change({[key]: input.valueAsNumber}, key);
+          else input.value = settings[key] ?? fallback;
+        });
+        input.addEventListener('keydown', event => { if (event.key === 'Enter') input.blur(); });
+        row(controls, title, `${min}–${max} ${unit}. Older entries are removed first.`, input);
+      }
+    }
     if (!page.link) return;
     const title = names[page.link] || page.title;
     const hidden = settings.hidden_modules.includes(page.link);

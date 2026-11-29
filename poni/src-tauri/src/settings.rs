@@ -292,6 +292,8 @@ impl Animations {
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(default)]
 pub(super) struct PoniSettings {
+    pub(super) notification_days: u16,
+    pub(super) notification_max: u16,
     pub(super) user_name: String,
     #[serde(default = "legacy_closed_display")]
     closed_display: ClosedDisplay,
@@ -341,6 +343,8 @@ pub(super) struct PoniSettings {
 impl Default for PoniSettings {
     fn default() -> Self {
         Self {
+            notification_days: 3,
+            notification_max: 200,
             user_name: String::new(),
             closed_display: ClosedDisplay::default(),
             clock_format: ClockFormat::Region,
@@ -391,6 +395,8 @@ impl Default for PoniSettings {
 #[derive(Default, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub(super) struct SettingsPatch {
+    notification_days: Option<u16>,
+    notification_max: Option<u16>,
     user_name: Option<String>,
     closed_display: Option<ClosedDisplayPatch>,
     clock_format: Option<ClockFormat>,
@@ -450,6 +456,8 @@ fn valid_module_list(ids: &[String]) -> bool {
 
 impl PoniSettings {
     fn normalize(&mut self) {
+        self.notification_days = self.notification_days.clamp(1, 90);
+        self.notification_max = self.notification_max.clamp(20, 1000);
         self.hover_delay = self.hover_delay.min(800);
         self.close_delay = self.close_delay.min(1500);
         self.meeting_reminder_minutes = self.meeting_reminder_minutes.min(30);
@@ -494,6 +502,17 @@ impl PoniSettings {
     }
 
     fn apply(&mut self, patch: SettingsPatch) -> Result<(), String> {
+        if patch
+            .notification_days
+            .is_some_and(|value| !(1..=90).contains(&value))
+            || patch
+                .notification_max
+                .is_some_and(|value| !(20..=1000).contains(&value))
+        {
+            return Err("Choose 1–90 days and 20–1000 notifications".into());
+        }
+        self.notification_days = patch.notification_days.unwrap_or(self.notification_days);
+        self.notification_max = patch.notification_max.unwrap_or(self.notification_max);
         if let Some(name) = patch.user_name {
             let name = clean_name(&name);
             self.user_name = name;

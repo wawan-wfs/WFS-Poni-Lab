@@ -5,8 +5,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Manager, State};
 use uuid::Uuid;
 
-const RETENTION_MS: u64 = 3 * 24 * 60 * 60 * 1000;
-const MAX_HISTORY: usize = 200;
+const DAY_MS: u64 = 24 * 60 * 60 * 1000;
 
 #[derive(Clone, Copy, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -28,7 +27,9 @@ pub(super) struct Notification {
 }
 
 pub(super) fn record(data: &mut AppData, source: Source, title: &str, body: &str, now: u64) {
-    prune(&mut data.notifications, now);
+    let days = data.settings.notification_days.clamp(1, 90);
+    let maximum = data.settings.notification_max.clamp(20, 1000);
+    prune(&mut data.notifications, now, days, maximum);
     data.notifications.insert(
         0,
         Notification {
@@ -40,13 +41,13 @@ pub(super) fn record(data: &mut AppData, source: Source, title: &str, body: &str
             read: false,
         },
     );
-    data.notifications.truncate(MAX_HISTORY);
+    data.notifications.truncate(usize::from(maximum));
 }
 
-fn prune(items: &mut Vec<Notification>, now: u64) {
-    let cutoff = now.saturating_sub(RETENTION_MS);
+fn prune(items: &mut Vec<Notification>, now: u64, days: u16, maximum: u16) {
+    let cutoff = now.saturating_sub(DAY_MS * u64::from(days));
     items.retain(|item| item.created_at_ms >= cutoff);
-    items.truncate(MAX_HISTORY);
+    items.truncate(usize::from(maximum));
 }
 
 fn now_ms() -> Result<u64, String> {
@@ -87,13 +88,16 @@ pub(super) fn notification_history(
 ) -> Result<Vec<Notification>, String> {
     let now = now_ms()?;
     let mut store = state.lock().map_err(|_| "Storage unavailable")?;
-    let cutoff = now.saturating_sub(RETENTION_MS);
+    let days = store.data.settings.notification_days.clamp(1, 90);
+    let maximum = store.data.settings.notification_max.clamp(20, 1000);
+    let cutoff = now.saturating_sub(DAY_MS * u64::from(days));
     let items = &store.data.notifications;
-    if items.len() <= MAX_HISTORY && items.iter().all(|item| item.created_at_ms >= cutoff) {
+    if items.len() <= usize::from(maximum) && items.iter().all(|item| item.created_at_ms >= cutoff)
+    {
         return Ok(items.clone());
     }
     let data = store.update(|data| {
-        prune(&mut data.notifications, now);
+        prune(&mut data.notifications, now, days, maximum);
         Ok(())
     })?;
     Ok(data.notifications)
@@ -107,9 +111,11 @@ pub(super) fn update_notification_history(
 ) -> Result<Vec<Notification>, String> {
     let now = now_ms()?;
     let mut store = state.lock().map_err(|_| "Storage unavailable")?;
+    let days = store.data.settings.notification_days.clamp(1, 90);
+    let maximum = store.data.settings.notification_max.clamp(20, 1000);
     let data = store.update(|data| {
         let items = &mut data.notifications;
-        prune(items, now);
+        prune(items, now, days, maximum);
         match action {
             Action::Read => {
                 let id = id.ok_or("Choose a notification")?;
@@ -137,8 +143,8 @@ mod tests {
     fn history_keeps_latest_entries_and_prunes_expired_items() {
         let mut data = AppData::default();
         record(&mut data, Source::Todo, "Old", "Finished", 1000);
-        let recent = RETENTION_MS + 1001;
-        for i in 0..=MAX_HISTORY {
+        let recent = 3 * DAY_MS + 1001;
+        for i in 0..=200 {
             record(
                 &mut data,
                 Source::Timer,
@@ -147,12 +153,28 @@ mod tests {
                 recent,
             );
         }
-        assert_eq!(data.notifications.len(), MAX_HISTORY);
-        assert_eq!(data.notifications[0].title, MAX_HISTORY.to_string());
+        assert_eq!(data.notifications.len(), 200);
+        assert_eq!(data.notifications[0].title, "200");
         assert_eq!(data.notifications.last().unwrap().title, "1");
         assert!(data.notifications.iter().all(|item| !item.read));
         let saved = serde_json::to_string(&data).unwrap();
         let restored: AppData = serde_json::from_str(&saved).unwrap();
         assert_eq!(restored.notifications[0].id, data.notifications[0].id);
+    }
+
+    #[test]
+    fn configured_limits_apply_to_new_and_existing_entries() {
+        let mut data = AppData::default();
+        data.settings.notification_days = 1;
+        data.settings.notification_max = 20;
+        record(&mut data, Source::Todo, "Old", "", 1);
+        for index in 0..25 {
+            record(&mut data, Source::Timer, &index.to_string(), "", DAY_MS + 2);
+        }
+        assert_eq!(data.notifications.len(), 20);
+        assert_eq!(data.notifications.last().unwrap().title, "5");
+        let mut saved = data.notifications.clone();
+        prune(&mut saved, 2 * DAY_MS + 3, 1, 20);
+        assert!(saved.is_empty());
     }
 }
