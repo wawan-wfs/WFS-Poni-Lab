@@ -36,6 +36,7 @@ mod ics_import;
 mod keyboard;
 mod lyrics;
 mod lyrics_romanization;
+mod lyrics_translation;
 mod media_artwork;
 mod notes;
 mod notifs;
@@ -1817,6 +1818,7 @@ fn main() {
             media_control,
             current_media,
             lyrics::lookup_lyrics,
+            chat::translate_lyrics,
             stopwatch_action,
             set_panel_open,
             initialize_panel

@@ -109,7 +109,7 @@ let preferences = {
   media_enabled: true, music_progress: true, color_glow: true,
   lyrics_enabled:false, home_lyrics:false, closed_song:'off', lyrics_layout:'under', lyrics_second:'none',
   lyrics_width:'steady', lyrics_long_lines:'widen', lyrics_size:'normal', lyrics_bold:true, lyrics_art_bg:0,
-  lyrics_script:'original', lyrics_extra:'off',
+  lyrics_script:'original', lyrics_extra:'off', lyrics_translate_to:'English',
   weather_enabled: true, weather_unit: 'metric',
   keyboard: { enabled:true, lock_keys:true, input_language:true, caps_mark:false, language_mark:false },
   buddy: { enabled:false },
@@ -180,7 +180,7 @@ function updatePanelSize(isOpen, focus = false) {
   open.classList.toggle('tall', tall);
   const seq = ++panelSequence;
   const taskAlert = !isOpen && (otherClosedAlerts() || !musicPeek.hidden || !closedSong.hidden);
-  const alertHeight = !closedSong.hidden && closedSong.classList.contains('with-romanization') ? 56 : 44;
+  const alertHeight = !closedSong.hidden && closedSong.classList.contains('with-lyric-extra') ? 56 : 44;
   const briefReveal = !isOpen && keyboardReveal;
   panelReady.then(() => invoke('set_panel_open', { session: panelSession, open: isOpen, tall, focus, seq,
     taskAlert, alertHeight, briefReveal, tucked: notchTucked, contentWidth: closedWidth }))

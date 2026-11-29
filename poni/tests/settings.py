@@ -14,7 +14,7 @@ FIXTURE = """
   const defaults = {
     lyrics_enabled:false, home_lyrics:false, closed_song:'off', lyrics_layout:'under', lyrics_second:'none', lyrics_size:'normal', lyrics_bold:true, lyrics_art_bg:0,
     lyrics_width:'steady', lyrics_long_lines:'widen',
-    lyrics_script:'original', lyrics_extra:'off',
+    lyrics_script:'original', lyrics_extra:'off', lyrics_translate_to:'English',
     notification_history:true, notification_days:3, notification_max:200,
     user_name:'', closed_display:{mode:'time',size:'normal',bold:false,left:'none',right:'none'},
     weather_enabled:true, weather_unit:'metric',
@@ -286,6 +286,20 @@ FIXTURE = """
           instrumental:false, lines:[], plain:'你好\\nEnglish only', plain_romanized:'ni hao\\nEnglish only',
         };
         return {instrumental:false, plain:null, lines:[[0,'First <line>'], [7000,'Second line'], [18000,'Last line'], [27000,'Wide text '.repeat(15)]]};
+      }
+      if (command === 'translate_lyrics') {
+        const requests = JSON.parse(localStorage.getItem('test-lyric-translations') || '[]');
+        requests.push(args);
+        localStorage.setItem('test-lyric-translations', JSON.stringify(requests));
+        if (args.model === 'offline') throw new Error('Ollama is unavailable');
+        if (args.language === 'Indonesian') {
+          await new Promise(resolve => { window.testFinishLyricTranslation = resolve; });
+        }
+        return args.lines.map(line => {
+          if (line === 'English only') return null;
+          if (args.language === 'English') return line === '你好' ? 'Hello' : 'Hello there';
+          return line === '你好' ? 'Halo' : '<b>Halo</b>';
+        });
       }
       if (command === 'media_control') { localStorage.setItem('test-media-control', args.action); return; }
       if (command === 'system_snapshot') return {cpu_percent:32.5, memory_used:3000, memory_total:8000,
@@ -1038,6 +1052,51 @@ def test_lyrics_settings(page):
     script.select_option('romanized')
     expect(home.locator('div')).to_have_text('ni hao English only')
     expect(home.locator('p small')).to_have_count(0)
+
+    language = settings.locator('#settings-lyrics-translate-to')
+    expect(language).to_be_disabled()
+    extra.select_option('both')
+    expect(language).to_have_value('English')
+    expect(language.locator('option')).to_have_count(21)
+    expect(home.get_by_text('Choose a local Ollama model', exact=False)).to_be_visible()
+    assert page.evaluate("localStorage.getItem('test-lyric-translations')") is None
+    popup.evaluate("window.__TAURI__.core.invoke('chat_model', {model:'qwen3:4b'})")
+    expect(home.locator('p small')).to_have_text('Hello')
+    script.select_option('original')
+    expect(home.locator('p small')).to_have_text(['ni hao', 'Hello'])
+
+    track('Romanization fixture')
+    expect(home.locator('[aria-current="true"] small')).to_have_text(['annyeonghaseyo', 'Hello there'])
+    language.select_option('Indonesian')
+    expect(home.get_by_text('Translating lyrics…')).to_be_visible()
+    expect(home.locator('[aria-current="true"] small')).to_have_text('annyeonghaseyo')
+    language.select_option('English')
+    expect(home.locator('[aria-current="true"] small')).to_have_text(['annyeonghaseyo', 'Hello there'])
+    page.evaluate('window.testFinishLyricTranslation()')
+    language.select_option('Indonesian')
+    expect(home.locator('[aria-current="true"] small')).to_have_text(['annyeonghaseyo', '<b>Halo</b>'])
+    expect(home.locator('p small b')).to_have_count(0)
+    assert page.evaluate("JSON.parse(localStorage.getItem('test-lyric-translations'))") == [
+        {'model':'qwen3:4b', 'language':'English', 'lines':['你好', 'English only']},
+        {'model':'qwen3:4b', 'language':'English', 'lines':['안녕하세요', 'English only']},
+        {'model':'qwen3:4b', 'language':'Indonesian', 'lines':['안녕하세요', 'English only']},
+    ]
+    settings.locator('#settings-lyrics-layout').select_option('under')
+    page.evaluate('if (!open.hidden) window.testShortcut()')
+    expect(page.locator('#closed-lyric-extra')).to_have_text('annyeonghaseyo · <b>Halo</b>')
+    settings.locator('#settings-lyrics-layout').select_option('inline')
+    expect(page.locator('#closed-lyric small')).to_have_text('annyeonghaseyo · <b>Halo</b>')
+    script.select_option('romanized')
+    expect(page.locator('#closed-lyric small')).to_have_text('<b>Halo</b>')
+    extra.select_option('translated')
+    expect(page.locator('#closed-lyric small')).to_have_text('<b>Halo</b>')
+
+    page.evaluate('if (open.hidden) window.testShortcut()')
+    popup.evaluate("window.__TAURI__.core.invoke('chat_model', {model:'offline'})")
+    expect(home.get_by_text('Ollama is unavailable', exact=False)).to_be_visible()
+    expect(home.locator('[aria-current="true"]')).to_have_text('annyeonghaseyo')
+    expect(home.locator('[aria-current="true"] small')).to_have_count(0)
+    assert page.evaluate("JSON.parse(localStorage.getItem('test-buddy-chat')).conversations") == []
     popup.close()
 
 

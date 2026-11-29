@@ -259,7 +259,7 @@ textarea { resize: vertical; min-height: 55px; }
 #closed-lyric small { color: #afafb7; font-size: 9px; font-weight: 400; }
 .closed-song { max-width: var(--notch-width, 200px); flex-direction: column; gap: 1px; justify-content: center; text-align: center; }
 .closed-song :is(span, small) { width: 100%; flex: none; color: #d5e7ff; }
-.closed-song.with-romanization { height: 48px; }
+.closed-song.with-lyric-extra { height: 48px; }
 .closed-song .lyric-alternate { color: #a7a7af; font-size: 10px; }
 #closed-lyric i, #closed-song i { font-style: normal; }
 :is(#closed-lyric, #closed-song) .lyric-scrolling { text-align: start; text-overflow: clip; }

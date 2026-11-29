@@ -1,5 +1,6 @@
 use crate::{
-    battery, bluetooth, buddy, health, keyboard, panel, shelf, shortcuts, sound, todo, Store,
+    battery, bluetooth, buddy, health, keyboard, lyrics_translation::Language as LyricLanguage,
+    panel, shelf, shortcuts, sound, todo, Store,
 };
 use serde::{Deserialize, Serialize};
 use std::{collections::HashSet, sync::Mutex};
@@ -346,6 +347,8 @@ enum LyricExtra {
     #[default]
     Off,
     Romanized,
+    Translated,
+    Both,
 }
 
 #[derive(Clone, Copy, Default, Deserialize, Serialize)]
@@ -369,6 +372,7 @@ pub(super) struct PoniSettings {
     lyrics_second: LyricSecond,
     lyrics_script: LyricScript,
     lyrics_extra: LyricExtra,
+    lyrics_translate_to: LyricLanguage,
     lyrics_size: LyricSize,
     lyrics_bold: bool,
     lyrics_art_bg: u8,
@@ -433,6 +437,7 @@ impl Default for PoniSettings {
             lyrics_second: LyricSecond::default(),
             lyrics_script: LyricScript::default(),
             lyrics_extra: LyricExtra::default(),
+            lyrics_translate_to: LyricLanguage::default(),
             lyrics_size: LyricSize::default(),
             lyrics_bold: true,
             lyrics_art_bg: 0,
@@ -498,6 +503,7 @@ pub(super) struct SettingsPatch {
     lyrics_second: Option<LyricSecond>,
     lyrics_script: Option<LyricScript>,
     lyrics_extra: Option<LyricExtra>,
+    lyrics_translate_to: Option<LyricLanguage>,
     lyrics_size: Option<LyricSize>,
     lyrics_bold: Option<bool>,
     lyrics_art_bg: Option<u8>,
@@ -625,6 +631,9 @@ impl PoniSettings {
         self.lyrics_second = patch.lyrics_second.unwrap_or(self.lyrics_second);
         self.lyrics_script = patch.lyrics_script.unwrap_or(self.lyrics_script);
         self.lyrics_extra = patch.lyrics_extra.unwrap_or(self.lyrics_extra);
+        self.lyrics_translate_to = patch
+            .lyrics_translate_to
+            .unwrap_or(self.lyrics_translate_to);
         self.lyrics_size = patch.lyrics_size.unwrap_or(self.lyrics_size);
         self.lyrics_bold = patch.lyrics_bold.unwrap_or(self.lyrics_bold);
         self.lyrics_art_bg = patch.lyrics_art_bg.unwrap_or(self.lyrics_art_bg);

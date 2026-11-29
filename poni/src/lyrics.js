@@ -19,6 +19,7 @@
   const cache = new Map();
   const marquees = new WeakMap();
   const noLines = [];
+  let modelState;
   let activeEntry;
   let rendered;
   let adapted;
@@ -32,6 +33,18 @@
     try { await window.poniLyrics.onToggle(); }
     finally { toggle.disabled = false; }
   });
+
+  function setModel(model) {
+    model ||= '';
+    if (modelState?.model === model) return;
+    modelState = model ? {model} : {
+      model:'',
+      error:'Choose a local Ollama model in AI Chat to translate lyrics.',
+    };
+    window.poniLyrics.onChange();
+  }
+
+  void window.__TAURI__?.event?.listen?.('poni-chat-changed', ({payload}) => setModel(payload.model));
 
   function lookup(media) {
     const durationMs = media.duration_ms || null;
@@ -64,20 +77,85 @@
     return lower - 1;
   }
 
-  function lyricView(source, preferences) {
+  function plainLines(text) {
+    return text ? text.split(/\r?\n/) : noLines;
+  }
+
+  function translationFor(entry, preferences) {
+    const source = entry?.result;
+    const mode = preferences.lyrics_extra;
+    if ((mode !== 'translated' && mode !== 'both') || !source || source.instrumental ||
+        (!source.lines.length && !source.plain?.trim())) return null;
+    if (!modelState) {
+      const loading = modelState = {pending:true};
+      window.__TAURI__.core.invoke('chat_state').then(({model}) => {
+        if (modelState === loading) setModel(model);
+      }).catch(() => {
+        if (modelState === loading) {
+          modelState = {error:'Could not read the Ollama model from AI Chat.'};
+          window.poniLyrics.onChange();
+        }
+      });
+    }
+    if (!modelState.model) return modelState;
+
+    const model = modelState.model;
+    const language = preferences.lyrics_translate_to || 'English';
+    const key = JSON.stringify([model, language]);
+    const jobs = entry.translations ??= new Map();
+    const saved = jobs.get(key);
+    if (saved && (!saved.error || Date.now() < saved.retryAt)) return saved;
+    const job = {pending:true};
+    jobs.set(key, job);
+    if (jobs.size > 8) jobs.delete(jobs.keys().next().value);
+    const lines = source.lines.length ? source.lines.map(([, text]) => text) : plainLines(source.plain);
+    window.__TAURI__.core.invoke('translate_lyrics', {model, language, lines}).then(value => {
+      if (!Array.isArray(value) || value.length !== lines.length) throw new Error('Translation did not match the lyrics.');
+      job.lines = value;
+    }).catch(error => {
+      job.error = String(error);
+      job.retryAt = Date.now() + 60_000;
+    }).finally(() => {
+      job.pending = false;
+      window.poniLyrics.onChange();
+    });
+    return job;
+  }
+
+  function extraParts(line, romanized, translation) {
+    const original = line.trim();
+    const parts = [];
+    for (const value of [romanized, translation]) {
+      const part = value?.trim();
+      if (part && part !== original && !parts.includes(part)) parts.push(part);
+    }
+    return parts;
+  }
+
+  function lyricView(source, preferences, translated) {
     if (!source) return null;
     const replace = preferences.lyrics_script === 'romanized';
-    const accompany = !replace && preferences.lyrics_extra === 'romanized';
-    if (adapted?.source === source && adapted.replace === replace && adapted.accompany === accompany) return adapted;
+    const mode = preferences.lyrics_extra;
+    const accompany = !replace && (mode === 'romanized' || mode === 'both');
+    if (adapted?.source === source && adapted.replace === replace && adapted.accompany === accompany &&
+        adapted.translated === translated) return adapted;
     const romanized = source.romanized || noLines;
-    const lines = (replace || accompany) && romanized.length
-      ? source.lines.map(([at, line], index) => [
-        at, replace ? romanized[index] || line : line, accompany ? romanized[index] : null,
-      ])
+    const lines = ((replace || accompany) && romanized.length) || translated.length
+      ? source.lines.map(([at, original], index) => {
+        const line = replace ? romanized[index] || original : original;
+        const parts = extraParts(line, accompany ? romanized[index] : null, translated[index]);
+        return [at, line, parts.join(' · '), parts];
+      })
       : source.lines;
     const plain = replace ? source.plain_romanized || source.plain : source.plain;
-    adapted = {source, replace, accompany, lines, plain, hasExtra:accompany && romanized.some(Boolean),
-      plainExtra:accompany && plain && source.plain_romanized};
+    const plainRomanized = accompany ? plainLines(source.plain_romanized) : noLines;
+    const plainRows = !lines.length && (plainRomanized.length || translated.length)
+      ? plainLines(plain).map((line, index) => [
+        line, extraParts(line, plainRomanized[index], translated[index]),
+      ])
+      : noLines;
+    adapted = {source, replace, accompany, translated, lines, plain, plainRows,
+      hasExtra:lines.some(([, , extra]) => Boolean(extra))};
     return adapted;
   }
 
@@ -101,7 +179,7 @@
     const {lines, hasExtra} = view;
     const inside = preferences.lyrics_layout === 'inline';
     const mainFont = font(inside ? inlineLineBox : stripLine);
-    const second = hasExtra ? 'romanized' : inside ? preferences.lyrics_second : 'none';
+    const second = hasExtra ? 'extra' : inside ? preferences.lyrics_second : 'none';
     const subFont = second !== 'none' ? font(inside ? inlineSecondBox : stripExtra) : '';
     const key = JSON.stringify([inside, mainFont, subFont, second, preferences.lyrics_width, preferences.lyrics_long_lines]);
     if (measured?.lines !== lines || measured.key !== key) {
@@ -157,20 +235,20 @@
     list.scrollTop = row.offsetTop - (list.clientHeight - row.offsetHeight) / 2;
   }
 
-  function appendRow(line, extra) {
+  function appendRow(line, parts = noLines) {
     const row = document.createElement('p');
     row.textContent = line;
-    if (extra && extra !== line) {
+    for (const part of parts) {
       const label = document.createElement('small');
       label.className = 'lyric-alternate';
       label.dir = 'auto';
-      label.textContent = extra;
+      label.textContent = part;
       row.append(label);
     }
     list.append(row);
   }
 
-  function renderHome(entry, view, index, position, duration, playing) {
+  function renderHome(entry, view, translation, index, position, duration, playing) {
     if (!entry) {
       status.textContent = 'Play a track with a title and artist to see lyrics.';
       list.replaceChildren();
@@ -181,6 +259,8 @@
     else if (entry.error) status.textContent = entry.error;
     else if (!entry.result) status.textContent = 'Lyrics are unavailable for this track.';
     else if (entry.result.instrumental) status.textContent = 'Instrumental';
+    else if (translation?.pending) status.textContent = 'Translating lyrics…';
+    else if (translation?.error) status.textContent = translation.error;
     else if (entry.result.lines.length) status.textContent = 'Synced lyrics';
     else status.textContent = entry.result.plain ? 'Not timed' : 'Lyrics are unavailable for this track.';
     if (rendered !== view) {
@@ -188,10 +268,9 @@
       activeIndex = -1;
       list.replaceChildren();
       if (view?.lines.length) {
-        for (const [, line, extra] of view.lines) appendRow(line, extra);
-      } else if (view?.plainExtra) {
-        const extras = view.plainExtra.split('\n');
-        view.plain.split('\n').forEach((line, i) => appendRow(line, extras[i]));
+        for (const [, line, , parts] of view.lines) appendRow(line, parts);
+      } else if (view?.plainRows.some(([, parts]) => parts.length)) {
+        for (const [line, parts] of view.plainRows) appendRow(line, parts);
       } else if (view?.plain) {
         list.textContent = view.plain;
       }
@@ -227,10 +306,11 @@
       const needLyrics = preferences.lyrics_enabled && (showHome || showClosedLyrics);
       const entry = needLyrics && media?.title && media.artist ? lookup(media) : null;
       if (entry) activeEntry = entry;
-      const view = lyricView(entry?.result, preferences);
+      const translation = translationFor(entry, preferences);
+      const view = lyricView(entry?.result, preferences, translation?.lines || noLines);
       const lines = view?.lines || noLines;
       const index = position == null ? -1 : indexAt(lines, position);
-      if (showHome) renderHome(entry, view, index, position, media?.duration_ms, playing);
+      if (showHome) renderHome(entry, view, translation, index, position, media?.duration_ms, playing);
 
       const line = showClosedLyrics && position != null ? (lines[index]?.[1] || '') : '';
       const extra = line && lines[index]?.[2];
@@ -256,9 +336,9 @@
       text(stripLine, inlineLine ? '' : line);
       text(stripExtra, !inlineLine && extra ? extra : '');
       const wasHidden = strip.hidden;
-      const wasTall = strip.classList.contains('with-romanization');
+      const wasTall = strip.classList.contains('with-lyric-extra');
       const tall = !stripTitle.hidden && !stripLine.hidden && !stripExtra.hidden;
-      strip.classList.toggle('with-romanization', tall);
+      strip.classList.toggle('with-lyric-extra', tall);
       strip.hidden = stripTitle.hidden && stripLine.hidden;
       let width = title ? Math.min(preferences.panel.width + 300, widthOf(title, font(stripTitle)) + 48) : 0;
       if (line || (showClosedLyrics && lines.length && position != null && preferences.lyrics_width === 'line')) {

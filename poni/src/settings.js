@@ -176,7 +176,8 @@
     ['media', 'Lyrics', 'synced lyrics line song music lirik lagu', 'media-lyrics'],
     ['media', 'Under the closed Poni', 'lyrics track title artist lirik judul lagu', 'closed-song'],
     ['media', 'Show the lyrics as', 'original romanized lirik aksara latin', 'lyrics-script'],
-    ['media', 'Under each line', 'romanization lirik aksara latin', 'lyrics-extra'],
+    ['media', 'Under each line', 'romanization translation lirik aksara latin', 'lyrics-extra'],
+    ['media', 'Translate lyrics into', 'terjemahkan lirik bahasa ollama', 'lyrics-translate-to'],
     ['media', 'Where the current line shows', 'lyric layout inside under lirik', 'lyrics-layout'],
     ['media', 'Second line inside', 'next lyric line time baris berikutnya', 'lyrics-second'],
     ['media', 'Long lines inside', 'lyrics wide scroll long text lirik panjang', 'lyrics-long-lines'],
@@ -1015,8 +1016,15 @@
       {max:100, step:5, unit:'%', disabled:!settings.lyrics_enabled || !inline});
     select(lyrics, 'lyrics-script', 'Show the lyrics as', null, 'lyrics_script',
       [['original','Original'], ['romanized','Romanized only']], !settings.lyrics_enabled);
-    select(lyrics, 'lyrics-extra', 'Under each line', null, 'lyrics_extra',
-      [['off','Nothing'], ['romanized','Romanization']], !settings.lyrics_enabled);
+    select(lyrics, 'lyrics-extra', 'Under each line', 'Translation uses the Ollama model set in AI Chat.', 'lyrics_extra',
+      [['off','Nothing'], ['romanized','Romanization'], ['translated','Translation'], ['both','Romanization and translation']],
+      !settings.lyrics_enabled);
+    const translation = settings.lyrics_extra === 'translated' || settings.lyrics_extra === 'both';
+    const languages = ['English', 'Indonesian', 'Javanese', 'Sundanese', 'Malay', 'Arabic', 'Chinese',
+      'Japanese', 'Korean', 'Thai', 'Vietnamese', 'Filipino', 'Hindi', 'French', 'German', 'Spanish',
+      'Portuguese', 'Italian', 'Dutch', 'Russian', 'Turkish'];
+    select(lyrics, 'lyrics-translate-to', 'Translate lyrics into', null, 'lyrics_translate_to',
+      languages.map(language => [language, language]), !settings.lyrics_enabled || !translation);
   }
 
   function battery(content) {

@@ -1,5 +1,7 @@
+use super::lyrics_translation::{Language, Translation};
 use super::Store;
 use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
 use std::{sync::Mutex, time::Duration};
 use tauri::{AppHandle, Emitter, State};
 use uuid::Uuid;
@@ -120,7 +122,7 @@ impl ChatData {
     }
 }
 
-async fn request_answer(model: &str, messages: &[Message]) -> Result<Message, String> {
+async fn request_ollama(payload: Value) -> Result<Message, String> {
     let client = reqwest::Client::builder()
         .no_proxy()
         .redirect(reqwest::redirect::Policy::none())
@@ -128,12 +130,6 @@ async fn request_answer(model: &str, messages: &[Message]) -> Result<Message, St
         .timeout(Duration::from_secs(120))
         .build()
         .map_err(|_| "Cannot initialize the Ollama connection")?;
-    let payload = serde_json::json!({
-        "model": model,
-        "messages": messages,
-        "stream": false,
-        "options": {"num_predict": 768, "num_ctx": 4096},
-    });
     let mut response = client
         .post(OLLAMA_CHAT)
         .json(&payload)
@@ -183,13 +179,53 @@ async fn request_answer(model: &str, messages: &[Message]) -> Result<Message, St
     {
         return Err("Ollama returned no text answer".into());
     }
-    let mut message = answer.message;
+    Ok(answer.message)
+}
+
+async fn request_answer(model: &str, messages: &[Message]) -> Result<Message, String> {
+    let mut message = request_ollama(json!({
+        "model": model,
+        "messages": messages,
+        "stream": false,
+        "options": {"num_predict": 768, "num_ctx": 4096},
+    }))
+    .await?;
     let mut end = message.content.len().min(MAX_ANSWER);
     while !message.content.is_char_boundary(end) {
         end -= 1;
     }
     message.content.truncate(end);
     Ok(message)
+}
+
+#[tauri::command]
+pub(super) async fn translate_lyrics(
+    store: State<'_, Mutex<Store>>,
+    model: String,
+    language: Language,
+    lines: Vec<String>,
+) -> Result<Vec<Option<String>>, String> {
+    let model = model_name(&model)?;
+    {
+        let store = store.lock().map_err(|_| "Storage unavailable")?;
+        if store.data.chat.model != model {
+            return Err("The Ollama model changed".into());
+        }
+    }
+    let translation = Translation::prepare(&lines, language)?;
+    if translation.prompt.is_empty() {
+        return translation.decode("");
+    }
+    let answer = request_ollama(json!({
+        "model": model,
+        "messages": [{"role": "user", "content": translation.prompt}],
+        "stream": false,
+        "think": false,
+        "format": translation.format(),
+        "options": {"num_predict": 8192, "num_ctx": 16384, "temperature": 0}
+    }))
+    .await?;
+    translation.decode(&answer.content)
 }
 
 #[tauri::command]
