@@ -18,10 +18,14 @@ let request = 0;
 let appearance = '';
 let pendingAppearance = '';
 let animation = 0;
+let nextWake = 0;
 let lastDraw = 0;
 let nextBlink = 0;
 let nextTwitch = 0;
 let lastSize = '';
+let lastPose = null;
+let stableFrames = 0;
+let dozedAt = 0;
 let pointer = null;
 let suppressClick = false;
 let dragQueue = Promise.resolve();
@@ -39,6 +43,7 @@ function resize() {
   const key = `${width}:${height}:${ratio}`;
   if (lastSize === key) return;
   lastSize = key;
+  lastPose = null;
   renderer.setPixelRatio(ratio);
   renderer.setSize(width, height, false);
   projection.aspect = width / height;
@@ -54,18 +59,35 @@ function draw(now) {
     if (!nextBlink || now > nextBlink + 170) nextBlink = now + 2200 + Math.random() * 3300;
     if (!nextTwitch || now > nextTwitch + 350) nextTwitch = now + 3800 + Math.random() * 4100;
     const nearby = Math.hypot(frame.x, frame.y) < 38;
-    const idle = frame.sleeping && !nearby;
+    const idle = frame.sleeping && !nearby && !frame.thinking;
     const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    dozedAt = idle ? dozedAt || now : 0;
+    const sway = !reduced && idle && now - dozedAt < 12_000;
+    const thinking = !reduced && frame.thinking;
+    const music = !reduced && !idle && frame.music;
+    const blink = !reduced && !idle && now >= nextBlink;
+    const twitch = !reduced && !idle && now >= nextTwitch;
     sleepIcon.hidden = !idle;
     heart.hidden = idle || !nearby || reduced;
-    pose(model, look, {t:now, at:{x:frame.x,y:frame.y}, idle, near:nearby, music:frame.music && !reduced,
-      blink:!reduced && now >= nextBlink, twitch:!reduced && now >= nextTwitch ? 0 : -1, hop:-1});
-    renderer.render(scene, projection);
+    const motion = pose(model, look, {t:now, at:{x:frame.x,y:frame.y}, idle, sway, near:nearby, music,
+      thinking, blink, twitch:twitch ? 0 : -1, hop:-1});
+    const changed = !lastPose || motion.some((value, index) => Math.abs(value - lastPose[index]) >= 0.0005);
+    if (changed || thinking || music || sway) {
+      renderer.render(scene, projection);
+      lastPose = motion;
+    }
+    stableFrames = changed || thinking || music || sway || blink || twitch ? 0 : stableFrames + 1;
+    if (stableFrames >= 3) {
+      if (!idle && !reduced) nextWake = setTimeout(wake, Math.max(0, Math.min(nextBlink, nextTwitch) - now));
+      return;
+    }
   }
   animation = requestAnimationFrame(draw);
 }
 
 function wake() {
+  clearTimeout(nextWake);
+  stableFrames = 0;
   if (!animation && frame.visible && preferences?.enabled && model && !pictureUrls) animation = requestAnimationFrame(draw);
 }
 
@@ -83,10 +105,11 @@ function clearPictures() {
 
 function paintPicture() {
   const nearby = Math.hypot(frame.x, frame.y) < 38;
-  const idle = frame.sleeping && !nearby;
-  const url = (idle && pictureUrls.sleep) || pictureUrls.idle;
+  const idle = frame.sleeping && !nearby && !frame.thinking;
+  const url = (idle && pictureUrls.sleep) || (frame.talking && pictureUrls.talk) || pictureUrls.idle;
   if (picture.src !== url) picture.src = url;
   picture.classList.toggle('drowsy', idle && !pictureUrls.sleep);
+  picture.classList.toggle('thinking', Boolean(frame.thinking));
   picture.hidden = !frame.visible || !preferences.enabled;
   sleepIcon.hidden = picture.hidden || !idle;
   heart.hidden = picture.hidden || idle || !nearby || matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -139,8 +162,8 @@ async function applyPreferences(value) {
     return;
   }
   if (preferences.character === 'image' && preferences.pictures?.idle) {
-    const {idle, sleep} = preferences.pictures;
-    const key = `image/${idle.id}/${sleep?.id || ''}`;
+    const {idle, sleep, talk} = preferences.pictures;
+    const key = `image/${idle.id}/${sleep?.id || ''}/${talk?.id || ''}`;
     if (appearance === key) {
       if (pendingAppearance) { request++; pendingAppearance = ''; }
       paintPicture();
@@ -154,6 +177,8 @@ async function applyPreferences(value) {
       urls.idle = await loadPicture('idle', idle);
       if (id !== request) { releasePictures(urls); return; }
       urls.sleep = await loadPicture('sleep', sleep).catch(() => null);
+      if (id !== request) { releasePictures(urls); return; }
+      urls.talk = await loadPicture('talk', talk).catch(() => null);
       if (id !== request) { releasePictures(urls); return; }
       clearPictures();
       pictureUrls = urls;
@@ -194,6 +219,7 @@ async function applyPreferences(value) {
     if (scene) dispose(scene);
     model = next;
     scene = stage(THREE, model);
+    lastPose = null;
     appearance = key;
     pendingAppearance = '';
     document.body.dataset.character = character;

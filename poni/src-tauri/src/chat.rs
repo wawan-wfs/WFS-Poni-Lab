@@ -264,6 +264,7 @@ pub(super) fn chat_delete(
 #[tauri::command]
 pub(super) async fn chat_send(
     store: State<'_, Mutex<Store>>,
+    buddy: State<'_, Mutex<crate::buddy::Runtime>>,
     conversation_id: Option<Uuid>,
     prompt: String,
 ) -> Result<ChatData, String> {
@@ -288,6 +289,7 @@ pub(super) async fn chat_send(
         role: Role::User,
         content: prompt.to_owned(),
     });
+    let mut reaction = crate::buddy::ChatReaction::begin(&buddy);
     messages.push(request_answer(&model, &messages).await?);
     let saved = store
         .lock()
@@ -296,6 +298,7 @@ pub(super) async fn chat_send(
             data.chat
                 .record(conversation_id, &original, &model, messages)
         })?;
+    reaction.answered();
     Ok(saved.chat)
 }
 

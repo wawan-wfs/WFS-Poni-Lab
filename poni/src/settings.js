@@ -859,6 +859,7 @@
       for (const [kind, title, hint] of [
         ['idle', 'Picture', 'The 3D Buddy stays until you choose a PNG, GIF, WebP or JPEG up to 8 MB.'],
         ['sleep', 'While it dozes (optional)', 'Without one, the picture dims and sways.'],
+        ['talk', 'While it talks (optional)', 'Shown while AI Chat answers.'],
       ]) {
         const current = config.pictures?.[kind];
         const id = 'buddy-picture-' + kind;

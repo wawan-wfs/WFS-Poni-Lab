@@ -16,6 +16,7 @@ const MAX_BYTES: u64 = 8 * 1024 * 1024;
 pub(super) enum Kind {
     Idle,
     Sleep,
+    Talk,
 }
 
 #[derive(Clone, Deserialize, Serialize)]
@@ -42,6 +43,7 @@ enum PictureMime {
 pub(super) struct Pictures {
     pub(super) idle: Option<Picture>,
     sleep: Option<Picture>,
+    talk: Option<Picture>,
 }
 
 impl Pictures {
@@ -49,6 +51,7 @@ impl Pictures {
         match kind {
             Kind::Idle => &self.idle,
             Kind::Sleep => &self.sleep,
+            Kind::Talk => &self.talk,
         }
     }
 
@@ -56,6 +59,7 @@ impl Pictures {
         match kind {
             Kind::Idle => self.idle = picture,
             Kind::Sleep => self.sleep = picture,
+            Kind::Talk => self.talk = picture,
         }
     }
 }

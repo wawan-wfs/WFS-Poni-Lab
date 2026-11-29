@@ -139,6 +139,8 @@ pub(super) struct Frame {
     y: i32,
     sleeping: bool,
     music: bool,
+    thinking: bool,
+    talking: bool,
 }
 
 #[derive(Default)]
@@ -150,6 +152,40 @@ pub(super) struct Runtime {
     drag_offset: Option<PhysicalPosition<f64>>,
     click_through: Option<bool>,
     music: bool,
+    chat_requests: usize,
+    last_answer: Option<Instant>,
+}
+
+pub(super) struct ChatReaction<'a> {
+    runtime: &'a Mutex<Runtime>,
+    answered: bool,
+}
+
+impl<'a> ChatReaction<'a> {
+    pub(super) fn begin(runtime: &'a Mutex<Runtime>) -> Self {
+        if let Ok(mut state) = runtime.lock() {
+            state.chat_requests += 1;
+        }
+        Self {
+            runtime,
+            answered: false,
+        }
+    }
+
+    pub(super) fn answered(&mut self) {
+        self.answered = true;
+    }
+}
+
+impl Drop for ChatReaction<'_> {
+    fn drop(&mut self) {
+        if let Ok(mut state) = self.runtime.lock() {
+            state.chat_requests -= 1;
+            if self.answered {
+                state.last_answer = Some(Instant::now());
+            }
+        }
+    }
 }
 
 fn create(app: &AppHandle, state: &mut Runtime, enabled: bool) {
@@ -346,12 +382,18 @@ pub(super) fn synchronize(
         return;
     }
     let scale = window.scale_factor().unwrap_or(1.0).max(1.0);
+    let thinking = state.chat_requests > 0;
     let frame = Frame {
         visible: true,
         x: rounded((rel_x - size / 2.0) / scale),
         y: rounded((rel_y - size / 2.0) / scale),
         sleeping: prefs.sleep && crate::activity::idle_millis().is_some_and(|ms| ms >= 45_000),
         music: state.music,
+        thinking,
+        talking: thinking
+            || state
+                .last_answer
+                .is_some_and(|time| time.elapsed() < Duration::from_millis(2500)),
     };
     if state.frame != frame {
         state.frame = frame;
@@ -498,5 +540,20 @@ mod tests {
             attached_geometry(&prefs, anchor_at(true)).unwrap().origin.y,
             100
         );
+    }
+
+    #[test]
+    fn buddy_chat_reaction_counts_pending_requests_and_records_success() {
+        let runtime = Mutex::new(Runtime::default());
+        let mut successful = ChatReaction::begin(&runtime);
+        let unsuccessful = ChatReaction::begin(&runtime);
+        assert_eq!(runtime.lock().unwrap().chat_requests, 2);
+        drop(unsuccessful);
+        assert_eq!(runtime.lock().unwrap().chat_requests, 1);
+        assert!(runtime.lock().unwrap().last_answer.is_none());
+        successful.answered();
+        drop(successful);
+        assert_eq!(runtime.lock().unwrap().chat_requests, 0);
+        assert!(runtime.lock().unwrap().last_answer.is_some());
     }
 }
