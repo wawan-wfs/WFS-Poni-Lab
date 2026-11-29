@@ -1265,7 +1265,13 @@ fn sync_panel(app: &tauri::AppHandle) {
         return;
     };
     let _ = apply_panel_preferences(&window, &mut state, &preferences);
-    buddy::synchronize(app, &window, &state.presentation, buddy);
+    buddy::synchronize(
+        app,
+        &window,
+        &state.presentation,
+        buddy,
+        preferences.show_in_screenshots,
+    );
 }
 
 fn shortcut_toggle(app: &tauri::AppHandle, force: bool) {

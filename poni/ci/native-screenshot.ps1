@@ -14,6 +14,7 @@ public static class CursorPosition {
     [DllImport("user32.dll")] public static extern bool GetClientRect(System.IntPtr window, out Rect rect);
     [DllImport("user32.dll")] public static extern bool ClientToScreen(System.IntPtr window, ref Point point);
     [DllImport("user32.dll")] public static extern bool GetWindowDisplayAffinity(System.IntPtr window, out uint affinity);
+    [DllImport("user32.dll")] public static extern uint GetDpiForWindow(System.IntPtr window);
     [DllImport("user32.dll", EntryPoint="FindWindowW", CharSet=CharSet.Unicode, ExactSpelling=true)] private static extern IntPtr FindWindow(string className, string title);
     public static IntPtr FindWindowByTitle(string title) => FindWindow(null, title);
     [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(System.IntPtr window, out uint processId);
@@ -235,6 +236,129 @@ try {
             [System.Windows.Forms.SendKeys]::SendWait('{ENTER}')
             Start-Sleep -Milliseconds 400
         }
+
+        Find-Setting 'show the buddy'
+        [System.Windows.Forms.SendKeys]::SendWait(' ')
+        $buddyHandle = [IntPtr]::Zero
+        if (!(Wait-PoniState {
+            $candidate = [CursorPosition]::FindWindowByTitle('Poni Buddy')
+            $candidate -ne [IntPtr]::Zero -and [CursorPosition]::IsWindowVisible($candidate)
+        })) {
+            throw 'The Buddy switch did not show its own window.'
+        }
+        $buddyHandle = [CursorPosition]::FindWindowByTitle('Poni Buddy')
+        $buddyClient = [CursorPosition+Rect]::new()
+        $buddyOrigin = [CursorPosition+Point]::new()
+        $buddyDpi = [CursorPosition]::GetDpiForWindow($buddyHandle)
+        $expectedBuddySize = [int][Math]::Round(76 * $buddyDpi / 96, [MidpointRounding]::AwayFromZero)
+        if (![CursorPosition]::GetClientRect($buddyHandle, [ref]$buddyClient) -or
+            ![CursorPosition]::ClientToScreen($buddyHandle, [ref]$buddyOrigin) -or
+            $buddyDpi -eq 0 -or $buddyClient.Right -ne $expectedBuddySize -or $buddyClient.Bottom -ne $expectedBuddySize) {
+            Save-Screen 'buddy-size-failure.png'
+            throw "Buddy client $($buddyClient.Right)x$($buddyClient.Bottom) at $buddyDpi DPI, expected $expectedBuddySize square."
+        }
+        Start-Sleep -Seconds 2
+        Save-Screen 'buddy-attached.png'
+
+        Find-Setting 'where it hangs'
+        [System.Windows.Forms.SendKeys]::SendWait('%{DOWN}')
+        Start-Sleep -Milliseconds 500
+        [System.Windows.Forms.SendKeys]::SendWait('f{ENTER}')
+        if (!(Wait-PoniState { (Read-PoniProfile).settings.buddy.side -eq 'free' })) {
+            throw 'The Buddy placement did not save Free mode.'
+        }
+        Start-Sleep -Milliseconds 750
+        $beforeDrag = [CursorPosition+Point]::new()
+        if (![CursorPosition]::ClientToScreen($buddyHandle, [ref]$beforeDrag)) {
+            throw 'Could not read the free Buddy before dragging.'
+        }
+        $buddyCenter = [int]($expectedBuddySize / 2)
+        $dragX = $beforeDrag.X + $buddyCenter
+        $dragY = $beforeDrag.Y + $buddyCenter
+        [CursorPosition]::SetCursorPos($dragX, $dragY) | Out-Null
+        Start-Sleep -Milliseconds 500
+        [CursorPosition]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero)
+        try {
+            [CursorPosition]::SetCursorPos(($dragX - 10), ($dragY + 8)) | Out-Null
+            Start-Sleep -Milliseconds 350
+            [CursorPosition]::SetCursorPos(($dragX - 160), ($dragY + 125)) | Out-Null
+            Start-Sleep -Milliseconds 650
+        } finally {
+            [CursorPosition]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
+        }
+        if (!(Wait-PoniState { $null -ne (Read-PoniProfile).settings.buddy.position })) {
+            throw 'Dragging the free Buddy did not save its position.'
+        }
+        $free = (Read-PoniProfile).settings.buddy.position
+        if ([Math]::Abs($free.x - $beforeDrag.X) -lt 100 -or $free.y - $beforeDrag.Y -lt 65) {
+            throw 'The free Buddy did not follow the drag.'
+        }
+        Save-Screen 'buddy-free.png'
+        $picturePath = Join-Path $env:RUNNER_TEMP 'poni-buddy-test.png'
+        $pictureBitmap = [System.Drawing.Bitmap]::new(40, 40)
+        $pictureGraphics = [System.Drawing.Graphics]::FromImage($pictureBitmap)
+        try {
+            $pictureGraphics.Clear([System.Drawing.Color]::Lime)
+            $pictureBitmap.Save($picturePath, [System.Drawing.Imaging.ImageFormat]::Png)
+        } finally {
+            $pictureGraphics.Dispose()
+            $pictureBitmap.Dispose()
+        }
+        Find-Setting 'character buddy'
+        [System.Windows.Forms.SendKeys]::SendWait('%{DOWN}')
+        Start-Sleep -Milliseconds 500
+        [System.Windows.Forms.SendKeys]::SendWait('m{ENTER}')
+        if (!(Wait-PoniState {
+            $dialog = [CursorPosition]::FindWindowByTitle('Choose a Buddy picture')
+            $dialog -ne [IntPtr]::Zero -and [CursorPosition]::GetForegroundWindow() -eq $dialog
+        })) {
+            Save-Screen 'buddy-picker-failure.png'
+            throw 'Selecting My own picture did not open the Buddy file picker.'
+        }
+        [System.Windows.Forms.SendKeys]::SendWait('%n')
+        [System.Windows.Forms.SendKeys]::SendWait('^a' + $picturePath + '{ENTER}')
+        if (!(Wait-PoniState { (Read-PoniProfile).settings.buddy.pictures.idle.name -eq 'poni-buddy-test.png' })) {
+            Save-Screen 'buddy-picker-save-failure.png'
+            throw 'The Buddy file picker did not save the PNG.'
+        }
+        $picturePixel = [System.Drawing.Bitmap]::new(1, 1)
+        $pictureSampler = [System.Drawing.Graphics]::FromImage($picturePixel)
+        try {
+            $pictureRendered = Wait-PoniState {
+                $pictureSampler.CopyFromScreen(($free.x + $buddyCenter), ($free.y + $buddyCenter), 0, 0, $picturePixel.Size)
+                $pixel = $picturePixel.GetPixel(0, 0)
+                $pixel.G -ge 200 -and $pixel.R -le 60 -and $pixel.B -le 60
+            }
+        } finally {
+            $pictureSampler.Dispose()
+            $picturePixel.Dispose()
+        }
+        Save-Screen 'buddy-picture.png'
+        if (!$pictureRendered) { throw 'The imported Buddy PNG did not render at the saved position.' }
+        Find-Setting 'show poni in screenshots recordings'
+        [System.Windows.Forms.SendKeys]::SendWait(' ')
+        if (!(Wait-PoniState {
+            $affinity = [uint32]0
+            [CursorPosition]::GetWindowDisplayAffinity($buddyHandle, [ref]$affinity) -and $affinity -eq 17
+        })) {
+            throw 'The screenshot setting did not protect the Buddy window.'
+        }
+        [System.Windows.Forms.SendKeys]::SendWait(' ')
+        if (!(Wait-PoniState {
+            $affinity = [uint32]0
+            [CursorPosition]::GetWindowDisplayAffinity($buddyHandle, [ref]$affinity) -and $affinity -eq 0
+        })) {
+            throw 'The screenshot setting did not restore Buddy in captures.'
+        }
+        Find-Setting 'show the buddy'
+        [System.Windows.Forms.SendKeys]::SendWait(' ')
+        if (!(Wait-PoniState { ![CursorPosition]::IsWindowVisible($buddyHandle) })) {
+            throw 'Turning off Buddy did not hide its window.'
+        }
+        @{ attached_width = $buddyClient.Right; attached_height = $buddyClient.Bottom
+            dpi = $buddyDpi; moved_and_saved = $true; hidden_from_settings = $true
+            custom_picture_rendered = $true; screenshot_setting_followed = $true } |
+            ConvertTo-Json | Set-Content -LiteralPath (Join-Path $outputDir 'buddy-observation.json') -Encoding UTF8
 
         $closedRect = [CursorPosition+Rect]::new()
         if (![CursorPosition]::GetWindowRect($mainHandle, [ref]$closedRect)) { throw 'Could not inspect the closed notch.' }
@@ -541,108 +665,6 @@ try {
         } finally {
             Set-CapsLockForObservation $capsBefore
         }
-        Find-Setting 'show the buddy'
-        [System.Windows.Forms.SendKeys]::SendWait(' ')
-        $buddyHandle = [IntPtr]::Zero
-        if (!(Wait-PoniState {
-            $candidate = [CursorPosition]::FindWindowByTitle('Poni Buddy')
-            $candidate -ne [IntPtr]::Zero -and [CursorPosition]::IsWindowVisible($candidate)
-        })) {
-            throw 'The Buddy switch did not show its own window.'
-        }
-        $buddyHandle = [CursorPosition]::FindWindowByTitle('Poni Buddy')
-        $buddyClient = [CursorPosition+Rect]::new()
-        $buddyOrigin = [CursorPosition+Point]::new()
-        if (![CursorPosition]::GetClientRect($buddyHandle, [ref]$buddyClient) -or
-            ![CursorPosition]::ClientToScreen($buddyHandle, [ref]$buddyOrigin) -or
-            $buddyClient.Right -ne 76 -or $buddyClient.Bottom -ne 76) {
-            throw 'The attached Buddy did not use its default 76-pixel size.'
-        }
-        Start-Sleep -Seconds 2
-        Save-Screen 'buddy-attached.png'
-
-        Find-Setting 'where it hangs'
-        [System.Windows.Forms.SendKeys]::SendWait('%{DOWN}')
-        Start-Sleep -Milliseconds 500
-        [System.Windows.Forms.SendKeys]::SendWait('f{ENTER}')
-        if (!(Wait-PoniState { (Read-PoniProfile).settings.buddy.side -eq 'free' })) {
-            throw 'The Buddy placement did not save Free mode.'
-        }
-        Start-Sleep -Milliseconds 750
-        $beforeDrag = [CursorPosition+Point]::new()
-        if (![CursorPosition]::ClientToScreen($buddyHandle, [ref]$beforeDrag)) {
-            throw 'Could not read the free Buddy before dragging.'
-        }
-        $dragX = $beforeDrag.X + 38
-        $dragY = $beforeDrag.Y + 36
-        [CursorPosition]::SetCursorPos($dragX, $dragY) | Out-Null
-        Start-Sleep -Milliseconds 500
-        [CursorPosition]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero)
-        try {
-            [CursorPosition]::SetCursorPos(($dragX - 10), ($dragY + 8)) | Out-Null
-            Start-Sleep -Milliseconds 350
-            [CursorPosition]::SetCursorPos(($dragX - 160), ($dragY + 125)) | Out-Null
-            Start-Sleep -Milliseconds 650
-        } finally {
-            [CursorPosition]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
-        }
-        if (!(Wait-PoniState { $null -ne (Read-PoniProfile).settings.buddy.position })) {
-            throw 'Dragging the free Buddy did not save its position.'
-        }
-        $free = (Read-PoniProfile).settings.buddy.position
-        if ([Math]::Abs($free.x - $beforeDrag.X) -lt 100 -or $free.y - $beforeDrag.Y -lt 65) {
-            throw 'The free Buddy did not follow the drag.'
-        }
-        Save-Screen 'buddy-free.png'
-        $picturePath = Join-Path $env:RUNNER_TEMP 'poni-buddy-test.png'
-        $pictureBitmap = [System.Drawing.Bitmap]::new(40, 40)
-        $pictureGraphics = [System.Drawing.Graphics]::FromImage($pictureBitmap)
-        try {
-            $pictureGraphics.Clear([System.Drawing.Color]::Lime)
-            $pictureBitmap.Save($picturePath, [System.Drawing.Imaging.ImageFormat]::Png)
-        } finally {
-            $pictureGraphics.Dispose()
-            $pictureBitmap.Dispose()
-        }
-        Find-Setting 'character buddy'
-        [System.Windows.Forms.SendKeys]::SendWait('%{DOWN}')
-        Start-Sleep -Milliseconds 500
-        [System.Windows.Forms.SendKeys]::SendWait('m{ENTER}')
-        if (!(Wait-PoniState {
-            $dialog = [CursorPosition]::FindWindowByTitle('Choose a Buddy picture')
-            $dialog -ne [IntPtr]::Zero -and [CursorPosition]::GetForegroundWindow() -eq $dialog
-        })) {
-            Save-Screen 'buddy-picker-failure.png'
-            throw 'Selecting My own picture did not open the Buddy file picker.'
-        }
-        [System.Windows.Forms.SendKeys]::SendWait('%n')
-        [System.Windows.Forms.SendKeys]::SendWait('^a' + $picturePath + '{ENTER}')
-        if (!(Wait-PoniState { (Read-PoniProfile).settings.buddy.pictures.idle.name -eq 'poni-buddy-test.png' })) {
-            Save-Screen 'buddy-picker-save-failure.png'
-            throw 'The Buddy file picker did not save the PNG.'
-        }
-        $picturePixel = [System.Drawing.Bitmap]::new(1, 1)
-        $pictureSampler = [System.Drawing.Graphics]::FromImage($picturePixel)
-        try {
-            $pictureRendered = Wait-PoniState {
-                $pictureSampler.CopyFromScreen(($free.x + 38), ($free.y + 38), 0, 0, $picturePixel.Size)
-                $pixel = $picturePixel.GetPixel(0, 0)
-                $pixel.G -ge 200 -and $pixel.R -le 60 -and $pixel.B -le 60
-            }
-        } finally {
-            $pictureSampler.Dispose()
-            $picturePixel.Dispose()
-        }
-        Save-Screen 'buddy-picture.png'
-        if (!$pictureRendered) { throw 'The imported Buddy PNG did not render at the saved position.' }
-        Find-Setting 'show the buddy'
-        [System.Windows.Forms.SendKeys]::SendWait(' ')
-        if (!(Wait-PoniState { ![CursorPosition]::IsWindowVisible($buddyHandle) })) {
-            throw 'Turning off Buddy did not hide its window.'
-        }
-        @{ attached_width = $buddyClient.Right; attached_height = $buddyClient.Bottom
-            moved_and_saved = $true; hidden_from_settings = $true; custom_picture_rendered = $true } |
-            ConvertTo-Json | Set-Content -LiteralPath (Join-Path $outputDir 'buddy-observation.json') -Encoding UTF8
         if (!$savedSettings.settings.panel.warm_night -or $savedSettings.settings.panel.warmth -ne 100) {
             throw 'The night warmth controls did not save the enabled state and strength.'
         }

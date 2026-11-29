@@ -151,6 +151,7 @@ pub(super) struct Runtime {
     geometry: Option<Geometry>,
     drag_offset: Option<PhysicalPosition<f64>>,
     click_through: Option<bool>,
+    capture_protected: bool,
     music: bool,
     chat_requests: usize,
     last_answer: Option<Instant>,
@@ -202,8 +203,10 @@ fn create(app: &AppHandle, state: &mut Runtime, enabled: bool) {
         )
         .title("Poni Buddy")
         .inner_size(76.0, 76.0)
+        .min_inner_size(1.0, 1.0)
         .resizable(false)
         .decorations(false)
+        .shadow(false)
         .transparent(true)
         .always_on_top(true)
         .skip_taskbar(true)
@@ -220,6 +223,7 @@ fn create(app: &AppHandle, state: &mut Runtime, enabled: bool) {
             state.geometry = None;
             state.frame = Frame::default();
             state.click_through = None;
+            state.capture_protected = false;
         };
     });
 }
@@ -317,6 +321,7 @@ pub(super) fn synchronize(
     main: &WebviewWindow,
     panel: &panel::Presentation,
     prefs: Preferences,
+    show_in_screenshots: bool,
 ) {
     let state = app.state::<Mutex<Runtime>>();
     let Ok(mut state) = state.lock() else { return };
@@ -324,6 +329,10 @@ pub(super) fn synchronize(
         create(app, &mut state, prefs.enabled);
         return;
     };
+    let protect = !show_in_screenshots;
+    if state.capture_protected != protect && window.set_content_protected(protect).is_ok() {
+        state.capture_protected = protect;
+    }
     let cursor = window.cursor_position().ok();
     let hide = !prefs.enabled || (prefs.hide_open && panel.open) || panel.snoozed();
     if prefs.side != Side::Free || hide {
