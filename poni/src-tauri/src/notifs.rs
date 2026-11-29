@@ -53,6 +53,11 @@ fn prune(items: &mut Vec<Notification>, now: u64, days: u16, maximum: u16) {
     items.truncate(usize::from(maximum));
 }
 
+fn remove_snapshot(items: &mut Vec<Notification>, ids: &[Uuid]) {
+    let selected: std::collections::HashSet<Uuid> = ids.iter().copied().collect();
+    items.retain(|item| !selected.contains(&item.id));
+}
+
 fn now_ms() -> Result<u64, String> {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -141,6 +146,26 @@ pub(super) fn update_notification_history(
     Ok(data.notifications)
 }
 
+#[tauri::command]
+pub(super) fn clear_notification_snapshot(
+    state: State<'_, Mutex<Store>>,
+    ids: Vec<Uuid>,
+) -> Result<Vec<Notification>, String> {
+    if ids.len() > 1000 {
+        return Err("Too many notifications selected".into());
+    }
+    let now = now_ms()?;
+    let mut store = state.lock().map_err(|_| "Storage unavailable")?;
+    let days = store.data.settings.notification_days.clamp(1, 90);
+    let maximum = store.data.settings.notification_max.clamp(20, 1000);
+    let saved = store.update(|data| {
+        prune(&mut data.notifications, now, days, maximum);
+        remove_snapshot(&mut data.notifications, &ids);
+        Ok(())
+    })?;
+    Ok(saved.notifications)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -193,5 +218,20 @@ mod tests {
         data.settings.notification_history = true;
         record(&mut data, Source::Timer, "Timer", "Finished", 2);
         assert_eq!(data.notifications.len(), 1);
+    }
+
+    #[test]
+    fn snapshot_preserves_notifications_arriving_after_confirmation() {
+        let mut data = AppData::default();
+        record(&mut data, Source::Todo, "Old", "", 1);
+        let snapshot = data
+            .notifications
+            .iter()
+            .map(|item| item.id)
+            .collect::<Vec<_>>();
+        record(&mut data, Source::Timer, "New", "", 2);
+        remove_snapshot(&mut data.notifications, &snapshot);
+        assert_eq!(data.notifications.len(), 1);
+        assert_eq!(data.notifications[0].title, "New");
     }
 }

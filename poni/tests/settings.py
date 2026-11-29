@@ -91,9 +91,10 @@ FIXTURE = """
       }
       if (command === 'get_poni_settings') return settings;
       if (command === 'buddy_frame') return {visible:true,x:120,y:55,sleeping:false,music:false};
-      if (command === 'notification_history' || command === 'update_notification_history') {
+      if (command === 'notification_history' || command === 'update_notification_history' || command === 'clear_notification_snapshot') {
         let history = JSON.parse(localStorage.getItem('test-notification-history') || '[]');
         if (command === 'update_notification_history' && args.action === 'clear') history = [];
+        if (command === 'clear_notification_snapshot') history = history.filter(item => !args.ids.includes(item.id));
         localStorage.setItem('test-notification-history', JSON.stringify(history));
         return history;
       }
@@ -905,9 +906,14 @@ def test_notification_settings(page):
     settings.get_by_role('button', name='Cancel', exact=True).click()
     expect(settings.get_by_text('2 notifications kept now')).to_be_visible()
     settings.get_by_role('button', name='Clear', exact=True).click()
+    page.evaluate("""() => {
+      const history = JSON.parse(localStorage.getItem('test-notification-history'));
+      history.push({id:'3', source:'timer', title:'New', body:'', created_at_ms:Date.now(), read:false});
+      localStorage.setItem('test-notification-history', JSON.stringify(history));
+    }""")
     settings.get_by_role('button', name='Clear 2', exact=True).click()
-    expect(settings.get_by_text('Nothing kept yet')).to_be_visible()
-    assert page.evaluate("JSON.parse(localStorage.getItem('test-notification-history')).length") == 0
+    expect(settings.get_by_text('1 notification kept now')).to_be_visible()
+    assert page.evaluate("JSON.parse(localStorage.getItem('test-notification-history')).map(item => item.id)") == ['3']
     days = settings.locator('#settings-notification_days')
     maximum = settings.locator('#settings-notification_max')
     days.fill('14')

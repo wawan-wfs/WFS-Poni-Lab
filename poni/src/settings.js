@@ -1322,11 +1322,12 @@
     label.append(create('span', null, 'Clear history'), detail);
     node.append(label, actions);
     container.append(node);
-    let count = 0;
+    let items = [];
 
     function draw(confirming = false) {
       if (!node.isConnected) return;
       actions.replaceChildren();
+      const count = items.length;
       detail.textContent = count ? `${count} notification${count === 1 ? '' : 's'} kept now` : 'Nothing kept yet';
       if (!count) return;
       if (confirming) {
@@ -1334,8 +1335,8 @@
         const confirm = button(`Clear ${count}`, async () => {
           actions.querySelectorAll('button').forEach(control => { control.disabled = true; });
           try {
-            const saved = await window.__TAURI__.core.invoke('update_notification_history', {action:'clear', id:null});
-            count = saved.length;
+            const saved = await window.__TAURI__.core.invoke('clear_notification_snapshot', {ids:items.map(item => item.id)});
+            items = saved;
             draw();
           } catch (error) {
             detail.textContent = String(error);
@@ -1351,7 +1352,7 @@
     }
 
     window.__TAURI__.core.invoke('notification_history')
-      .then(items => { count = items.length; draw(); })
+      .then(saved => { items = saved; draw(); })
       .catch(error => { if (node.isConnected) detail.textContent = String(error); });
   }
 

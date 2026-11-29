@@ -1712,6 +1712,7 @@ fn main() {
             github::open_github_pull_request,
             notifs::notification_history,
             notifs::update_notification_history,
+            notifs::clear_notification_snapshot,
             prayer::set_prayer_settings,
             prayer::prayer_day,
             radio::get_radio,
